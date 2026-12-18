@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections import Counter
 
 import pytest
 
@@ -35,6 +36,32 @@ EXPECTED_TABLES = {
     "Outcomes",
 }
 
+# Counts from the definitions in 001_core.sql, including inline constraints.
+EXPECTED_CONSTRAINT_COUNTS = {
+    "SchemaMigrations": (0, 0),
+    "Sources": (0, 2),
+    "Assets": (0, 0),
+    "ConfigSnapshots": (0, 1),
+    "AnalysisRuns": (2, 2),
+    "MarketData": (2, 2),
+    "EconomicSeries": (1, 0),
+    "EconomicObservations": (1, 1),
+    "EconomicReleases": (2, 2),
+    "Entities": (0, 1),
+    "Events": (0, 6),
+    "EventSources": (3, 0),
+    "EventEntities": (2, 0),
+    "EventAssets": (2, 1),
+    "AgentOutputs": (2, 4),
+    "AgentOutputEvidence": (6, 1),
+    "MarketContexts": (2, 4),
+    "ContextInputs": (2, 0),
+    "FinalAnalyses": (1, 1),
+    "SignalDefinitions": (0, 1),
+    "Signals": (2, 2),
+    "Outcomes": (2, 3),
+}
+
 
 @pytest.mark.integration
 def test_core_migration_is_repeatable_and_has_constraints() -> None:
@@ -50,16 +77,26 @@ def test_core_migration_is_repeatable_and_has_constraints() -> None:
 
     with transaction(settings) as connection:
         cursor = connection.cursor()
-        cursor.execute("SELECT name FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo')")
+        cursor.execute(
+            """
+            SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES
+            WHERE TABLE_SCHEMA = 'dbo' AND TABLE_TYPE = 'BASE TABLE'
+            """
+        )
         tables = {row[0] for row in cursor.fetchall()}
-        cursor.execute("SELECT COUNT(*) FROM sys.foreign_keys")
-        foreign_key_count = cursor.fetchone()[0]
-        cursor.execute("SELECT COUNT(*) FROM sys.check_constraints")
-        check_constraint_count = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            SELECT TABLE_NAME, CONSTRAINT_TYPE FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+            WHERE TABLE_SCHEMA = 'dbo' AND CONSTRAINT_TYPE IN ('FOREIGN KEY', 'CHECK')
+            """
+        )
+        constraints = Counter((row[0], row[1]) for row in cursor.fetchall())
         cursor.execute("SELECT COUNT(*) FROM dbo.SchemaMigrations WHERE Version = '001'")
         migration_record_count = cursor.fetchone()[0]
 
     assert EXPECTED_TABLES <= tables
-    assert foreign_key_count > 0
-    assert check_constraint_count > 0
+    assert EXPECTED_TABLES == set(EXPECTED_CONSTRAINT_COUNTS)
+    for table, (foreign_keys, checks) in EXPECTED_CONSTRAINT_COUNTS.items():
+        assert constraints[table, "FOREIGN KEY"] == foreign_keys, table
+        assert constraints[table, "CHECK"] == checks, table
     assert migration_record_count == 1

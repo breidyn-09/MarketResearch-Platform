@@ -25,10 +25,16 @@ T00 quedó verificada con los datos que el usuario comprobó desde PowerShell. P
 
 ## Bloqueos y continuación
 
-1. Ejecutar T04 desde el PowerShell del usuario. El migrador vuelve a verificar las tablas y sus filas en SQL Server, justo antes de reemplazar las estructuras heredadas.
-2. Opcionalmente, reparar o registrar Python 3.12.10 para que `py -3.12` lo detecte. No es necesario para ejecutar el intérprete por su ruta completa.
-3. Confirmar si MetaTrader 5 tiene una cuenta demo activa cuando se necesite esa verificación. No se comprobó ninguna sesión ni cuenta.
+1. Opcionalmente, reparar o registrar Python 3.12.10 para que `py -3.12` lo detecte. El entorno virtual del proyecto funciona.
+2. Confirmar si MetaTrader 5 tiene una cuenta demo activa cuando se necesite esa verificación. No se comprobó ninguna sesión ni cuenta.
+3. Configurar una clave de FRED cuando se implemente su ingesta. El registro de FRED permanece inactivo mientras falte la clave.
 
 T00 y T03 están completadas. T01 y T02 también pasaron sus pruebas.
 
-La base contiene nueve tablas heredadas: `AgentOutputs`, `EconomicData`, `FinalAnalyses`, `GeopoliticalEvents`, `MarketContexts`, `MarketData`, `NewsEvents`, `Outcomes` y `Sources`. La consulta reportó cero filas en cada una. Seis (`AgentOutputs`, `FinalAnalyses`, `MarketContexts`, `MarketData`, `Outcomes`, `Sources`) también aparecen en el esquema objetivo con definiciones distintas. El script T04 comprueba otra vez que no haya filas ni tablas inesperadas y después reemplaza las nueve estructuras heredadas por el esquema de 22 tablas.
+Antes de T04, la base contenía nueve tablas heredadas: `AgentOutputs`, `EconomicData`, `FinalAnalyses`, `GeopoliticalEvents`, `MarketContexts`, `MarketData`, `NewsEvents`, `Outcomes` y `Sources`. La consulta reportó cero filas en cada una. Seis (`AgentOutputs`, `FinalAnalyses`, `MarketContexts`, `MarketData`, `Outcomes`, `Sources`) también aparecen en el esquema objetivo con definiciones distintas. El script T04 comprueba otra vez que no haya filas ni tablas inesperadas y después reemplaza las nueve estructuras heredadas por el esquema de 22 tablas.
+
+## Cierre de T04 y T05
+
+El usuario ejecutó la migración en su SQL Server y la prueba de repetición pasó. La comprobación de T04 se amplió para contrastar las tablas y el número de claves foráneas y restricciones CHECK de cada tabla mediante `INFORMATION_SCHEMA`. La ejecución desde PyCharm con Python 3.12 mostró una prueba aprobada.
+
+El usuario insertó EURUSD y las fuentes iniciales. La prueba de integración de T05 ejecutó el sembrado dos veces y terminó con `1 passed in 0.99s`. El entorno de comandos de Codex no pudo conectarse a la instancia local, por lo que la comprobación real se realizó en la sesión del usuario.
