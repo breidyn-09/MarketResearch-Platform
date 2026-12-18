@@ -41,3 +41,4 @@ def migrate_database(settings: Settings) -> None:
         cursor = connection.cursor()
         cursor.execute(_read_script("001_core.sql"))
         cursor.execute(_read_script("001a_event_provenance.sql"))
+        cursor.execute(_read_script("001b_agent_result_json.sql"))

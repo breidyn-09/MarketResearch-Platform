@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from marketresearch.db.repositories.base import (
     Repository,
@@ -16,7 +16,7 @@ from marketresearch.db.repositories.base import (
 from marketresearch.db.repositories.records import AgentOutput, AgentOutputInput, EvidenceLink
 from marketresearch.db.repositories.runs import RunsRepository
 from marketresearch.schemas.agents import AgentResult
-from marketresearch.schemas.common import ContractModel, EvidenceRef, UtcDatetime
+from marketresearch.schemas.common import ContractModel, EvidenceRef, PositiveId, UtcDatetime
 
 
 class _KnownTime(ContractModel):
@@ -26,10 +26,7 @@ class _KnownTime(ContractModel):
 def _score(value: float | None) -> Decimal | None:
     if value is None:
         return None
-    decimal = Decimal(str(value))
-    if decimal != decimal.quantize(Decimal("0.0001")):
-        raise ValueError("stored scores must have at most four decimal places")
-    return decimal
+    return Decimal(str(value)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
 
 class AgentOutputsRepository(Repository):
@@ -117,6 +114,7 @@ class AgentOutputsRepository(Repository):
             bias_score=_score(result.bias),
             data_json=json.dumps(result.data, ensure_ascii=False),
             error_message=json.dumps(result.errors, ensure_ascii=False),
+            result_json=result.model_dump_json(),
         )
         output_id = require_inserted(self._insert("AgentOutputs", record, "agent_output_id"))
         keys = {
@@ -175,6 +173,28 @@ class AgentOutputsRepository(Repository):
             errors = json.loads(output.error_message) if output.error_message is not None else []
         except (ValueError, TypeError) as exc:
             raise RepositoryIntegrityError("stored agent JSON is invalid") from exc
+        if output.result_json is not None:
+            try:
+                snapshot = AgentResult.model_validate_json(output.result_json)
+            except ValueError as exc:
+                raise RepositoryIntegrityError("stored AgentResult snapshot is invalid") from exc
+            if (
+                snapshot.agent_name != output.agent_name
+                or snapshot.agent_version != output.agent_version
+                or snapshot.status != output.status
+                or snapshot.as_of_utc != output.analysis_time_utc
+                or snapshot.observation != output.observation
+                or snapshot.interpretation != output.interpretation
+                or _score(snapshot.confidence) != output.confidence_score
+                or _score(snapshot.bias) != output.bias_score
+                or snapshot.data != data
+                or list(snapshot.errors) != errors
+                or snapshot.evidence != tuple(references)
+            ):
+                raise RepositoryIntegrityError(
+                    "stored AgentResult snapshot does not match its relational fields"
+                )
+            return snapshot
         return AgentResult.model_validate(
             {
                 "agent_name": output.agent_name,
@@ -190,3 +210,30 @@ class AgentOutputsRepository(Repository):
                 "errors": errors,
             }
         )
+
+    def list_results_for_run(
+        self, run_id: int, *, as_of: datetime
+    ) -> tuple[tuple[int, AgentResult], ...]:
+        """Return all output IDs and results visible for a run at a cutoff."""
+        cutoff = sql_cutoff(as_of)
+        rows = self._all(
+            _OutputId,
+            """SELECT o.AgentOutputId AS id FROM dbo.AgentOutputs AS o
+               JOIN dbo.AnalysisRuns AS r ON r.RunId = o.RunId
+               WHERE o.RunId = ? AND o.AnalysisTimeUtc <= ? AND r.AsOfUtc <= ?
+               ORDER BY o.AgentOutputId""",
+            run_id,
+            cutoff,
+            cutoff,
+        )
+        results = []
+        for row in rows:
+            result = self.get_result(row.id, as_of=as_of)
+            if result is None:
+                raise RepositoryIntegrityError("run output disappeared during reconstruction")
+            results.append((row.id, result))
+        return tuple(results)
+
+
+class _OutputId(ContractModel):
+    id: PositiveId

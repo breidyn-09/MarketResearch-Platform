@@ -240,6 +240,7 @@ class AgentOutputInput(ContractModel):
     bias_score: SignedScore | None = None
     data_json: JsonText | None = None
     error_message: str | None = None
+    result_json: JsonText | None = None
 
 
 class AgentOutput(AgentOutputInput):

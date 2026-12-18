@@ -67,7 +67,7 @@ Run the synthetic contract tests with `python -m pytest -q tests/unit/test_synth
 
 ## Apply the core database schema
 
-The migrations create the `MarketResearch` database if needed, apply the 22-table core schema, and record when event-source, entity, and asset links became known. The original migration checks that every inventoried legacy table is empty and that no unexpected user tables exist before replacing them. Migration `001a` timestamps existing event links at migration time because their earlier availability cannot be recovered. Re-running the command is safe after both migrations have been recorded.
+The migrations create the `MarketResearch` database if needed, apply the 22-table core schema, and record when event-source, entity, and asset links became known. The original migration checks that every inventoried legacy table is empty and that no unexpected user tables exist before replacing them. Migration `001a` timestamps existing event links at migration time because their earlier availability cannot be recovered. Migration `001b` adds a JSON snapshot that preserves each new `AgentResult` exactly alongside its indexed SQL fields. Re-running the command is safe after all migrations have been recorded.
 
 Run this from PowerShell:
 
@@ -76,7 +76,7 @@ Set-Location 'C:\Users\Lenovo\Documents\Codex\2026-12-17\hol\MarketResearch'
 & '.\.venv\Scripts\python.exe' -m marketresearch migrate
 ```
 
-The opt-in integration check applies both migrations twice and checks the tables, foreign keys, check constraints, event-link timestamps, and migration records:
+The opt-in integration check applies the migrations twice and checks the tables, foreign keys, check constraints, event-link timestamps, and migration records:
 
 ```powershell
 $env:MARKETRESEARCH_RUN_MIGRATION_INTEGRATION = '1'
@@ -105,6 +105,17 @@ T07 provides repositories for market bars, economic observations and releases, e
 Pass an open `pyodbc.Connection` to a repository. The calling code owns its transaction and connection. This keeps all writes in one run atomic and lets integration checks roll synthetic rows back. New agent outputs verify every evidence ID and its stored availability time before saving. Contexts check their run, cutoff, inputs, and evidence. Signals require a frozen definition, and outcomes require their evaluation horizon to have elapsed.
 
 The read-only SQL cutoff test can run without SQL Server using `python -m pytest -q tests/leakage`. The opt-in integration test creates synthetic database rows inside one transaction and rolls them back afterward:
+
+```powershell
+$env:MARKETRESEARCH_RUN_REPOSITORY_INTEGRATION = '1'
+& '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_repository_cutoffs.py
+```
+
+## T08 analysis memory
+
+`MemoryManager` coordinates run creation, exact agent-result snapshots, evidence links, market contexts, and reconstruction by `run_id`. It receives an open `pyodbc.Connection`; the caller applies migrations and owns the connection and transaction. Reconstruction respects the supplied `as_of` cutoff and returns the run, visible agent outputs, and saved context. For outputs created before migration `001b`, the manager reconstructs from the SQL fields because no original JSON snapshot exists, so values rounded by SQL cannot be recovered exactly.
+
+The SQL Server repository integration check saves a synthetic cycle with confidence and bias beyond SQL's four-decimal precision, verifies exact reconstruction, and checks the earlier cutoff:
 
 ```powershell
 $env:MARKETRESEARCH_RUN_REPOSITORY_INTEGRATION = '1'

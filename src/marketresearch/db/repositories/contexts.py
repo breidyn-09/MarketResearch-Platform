@@ -39,7 +39,24 @@ class _OutputId(ContractModel):
     agent_output_id: PositiveId
 
 
+class _ContextId(ContractModel):
+    context_id: PositiveId
+
+
 class ContextsRepository(Repository):
+    def get_context_for_run(self, run_id: int, *, as_of: datetime) -> MarketContext | None:
+        """Load the saved context for a run if it was available by the cutoff."""
+        row = self._one(
+            _ContextId,
+            """SELECT c.MarketContextId AS context_id FROM dbo.MarketContexts AS c
+               JOIN dbo.AnalysisRuns AS r ON r.RunId = c.RunId
+               WHERE c.RunId = ? AND c.ContextTimeUtc <= ? AND r.AsOfUtc <= ?""",
+            run_id,
+            sql_cutoff(as_of),
+            sql_cutoff(as_of),
+        )
+        return None if row is None else self.get_context(row.context_id, as_of=as_of)
+
     def get_record(self, context_id: int, *, as_of: datetime) -> ContextRecord | None:
         cutoff = sql_cutoff(as_of)
         return self._one(

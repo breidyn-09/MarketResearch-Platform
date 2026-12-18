@@ -27,7 +27,20 @@ class _Id(ContractModel):
     id: PositiveId
 
 
+class _AssetId(ContractModel):
+    asset_id: PositiveId
+
+
 class RunsRepository(Repository):
+    def get_asset_id(self, symbol: str) -> int | None:
+        """Resolve an asset's current master record by its unique symbol."""
+        row = self._one(
+            _AssetId,
+            "SELECT AssetId AS asset_id FROM dbo.Assets WHERE Symbol = ?",
+            symbol,
+        )
+        return None if row is None else row.asset_id
+
     def ensure_config(self, config: AppConfig) -> int:
         record = _ConfigInput(config_hash=config.config_hash, config_json=config.canonical_json)
         inserted = self._insert("ConfigSnapshots", record, "config_id", ("config_hash",))

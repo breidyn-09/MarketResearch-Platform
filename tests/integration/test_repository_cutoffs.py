@@ -36,10 +36,10 @@ from marketresearch.db.repositories.records import (
     EventSourceInput,
     MarketBarInput,
     OutcomeInput,
-    RunInput,
     SignalDefinitionInput,
     SignalInput,
 )
+from marketresearch.memory import AgentOutputSnapshot, AnalysisCycle, MemoryManager
 from marketresearch.schemas import AgentResult, AgentSummary, ContextFactor, MarketContext
 
 T0 = datetime(2025, 1, 2, 12, tzinfo=UTC)
@@ -194,16 +194,8 @@ def test_synthetic_records_never_cross_their_knowledge_cutoff(
     assert len(events.list_entities(event_id, as_of=T1)) == 1
     assert len(events.list_events(as_of=T1, kind="NEWS", asset_id=asset_id)) == 1
 
-    config_id = runs.ensure_config(load_app_config())
-    run_id = runs.add_run(
-        RunInput(
-            asset_id=asset_id,
-            as_of_utc=T0,
-            mode="BACKTEST",
-            config_id=config_id,
-            schema_version="001a",
-        )
-    )
+    memory = MemoryManager(connection, config=load_app_config())
+    run_id = memory.create_run(symbol, T0, "BACKTEST")
     reference = outputs.get_reference("market_data", bar_id, as_of=T0)
     assert reference is not None
     result = AgentResult(
@@ -211,11 +203,12 @@ def test_synthetic_records_never_cross_their_knowledge_cutoff(
         agent_version="synthetic-1",
         status="OK",
         as_of_utc=T0,
-        confidence=0.5,
+        confidence=0.50125,
+        bias=-0.12345,
         data={"synthetic": True},
         evidence=(reference,),
     )
-    output_id = outputs.add_output(run_id, result)
+    output_id = memory.save_agent_result(run_id, result)
     assert outputs.get_result(output_id, as_of=T0) == result
     assert outputs.get_result(output_id, as_of=T0 - timedelta(milliseconds=1)) is None
     assert runs.get_run(run_id, as_of=T0 - timedelta(milliseconds=1)) is None
@@ -229,18 +222,26 @@ def test_synthetic_records_never_cross_their_knowledge_cutoff(
                 agent_output_id=output_id,
                 status="OK",
                 as_of_utc=T0,
-                confidence=0.5,
+                confidence=0.50125,
+                bias=-0.12345,
                 evidence=(reference,),
             ),
         ),
         key_factors=(ContextFactor(text="Synthetic factor", evidence_refs=(reference,)),),
     )
-    context_id = contexts.add_context(run_id, context)
+    context_id = memory.save_market_context(run_id, context)
     assert contexts.get_context(context_id, as_of=T0) == context.model_copy(
         update={
             "market_context_id": context_id,
         }
     )
+    expected_cycle = AnalysisCycle(
+        run=runs.get_run(run_id, as_of=T0),
+        agent_outputs=(AgentOutputSnapshot(agent_output_id=output_id, result=result),),
+        market_context=context.model_copy(update={"market_context_id": context_id}),
+    )
+    assert memory.reconstruct(run_id, as_of=T0) == expected_cycle
+    assert memory.reconstruct(run_id, as_of=T0 - timedelta(milliseconds=1)) is None
     definition_id = signals.add_definition(
         SignalDefinitionInput(
             name=f"SYNTHETIC-{symbol}",
