@@ -46,6 +46,25 @@ python -m marketresearch --version
 
 The CLI currently supports the `migrate` command. Source ingestion and analysis commands will be added in later implementation tasks.
 
+## Data contracts
+
+The Pydantic v2 contracts live in `src/marketresearch/schemas/`. They cover technical, economic, news, geopolitical, verification, statistical, regime, context, final analysis, and future trade proposal data. Contracts reject unknown fields, freeze model attributes, and use tuples for ordered collections. Timestamps must include a timezone and are normalized to UTC.
+
+Evidence references include `known_time_utc`. Agent results and market contexts reject evidence known after their `as_of_utc` cutoff. A context other than `INSUFFICIENT_DATA` requires an `OK` Technical output. A final analysis must be validated with its matching market context so every claim can be checked against the available references.
+
+```python
+from marketresearch.schemas import FinalAnalysis
+
+analysis = FinalAnalysis.model_validate(payload, context={"market_context": market_context})
+restored = FinalAnalysis.model_validate_json(
+    analysis.model_dump_json(), context={"market_context": market_context}
+)
+```
+
+Probability and confidence values use the 0–1 scale, bias uses −1–1, and RSI, trend strength, and ATR percentile use 0–100. Economic values and proposal prices use `Decimal` and serialize to JSON strings to preserve precision. Proposal contracts do not execute orders.
+
+Run the synthetic contract tests with `python -m pytest -q tests/unit/test_synthetic_contracts.py`.
+
 ## Apply the core database schema
 
 The first migration creates the `MarketResearch` database if needed and applies the 22-table core schema. The existing nine legacy tables were inventoried with zero rows. Before dropping them, the migration checks again that every legacy table is empty and that no unexpected user tables exist; it stops without changing the schema if either check fails. Re-running the command is safe after migration 001 has been recorded.
