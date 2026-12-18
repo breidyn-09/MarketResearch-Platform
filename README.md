@@ -164,3 +164,15 @@ Create a FRED account and request an API key using the [official FRED API key pa
 The command downloads `CPIAUCSL`, `UNRATE`, `PAYEMS`, `FEDFUNDS`, and `GDPC1`, including the historical FRED/ALFRED versions for each observation, and stores them idempotently in `dbo.EconomicObservations`. FRED reports vintage dates rather than intraday release times, so `KnownTimeUtc` is set to the end of the UTC day shown by `realtime_start`. See [`docs/data_sources.md`](docs/data_sources.md) for the cutoff rule and official API references. The opt-in SQL/API integration check requires a real key in `.env` and `MARKETRESEARCH_RUN_FRED_INTEGRATION=1`; it uses real FRED values and rolls back its SQL rows.
 
 Live verification on 2026-12-18 stored 24,114 observations across the five series. Re-running the command added no rows, and the real-vintage SQL/API integration check passed (`1 passed`). The first download skipped 239 missing GDPC1 values returned by FRED. Counts and the cutoff convention are recorded in [`docs/data_sources.md`](docs/data_sources.md).
+
+## T12 European rates and inflation
+
+After `seed`, fetch the three ECB key interest rates and Eurostat euro area HICP inflation from PowerShell:
+
+```powershell
+& '.\.venv\Scripts\python.exe' -m marketresearch ingest-europe
+```
+
+The command needs no API keys. The ECB rate series use their effective date at end of UTC day. Eurostat does not provide vintages for these observations, so the imported history is marked available at retrieval time; unchanged rows are skipped on replay. To verify the live public API responses, set `$env:MARKETRESEARCH_RUN_EUROPE_INTEGRATION = '1'` and run `& '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_european_economic_sources.py`. See [`docs/data_sources.md`](docs/data_sources.md) for the series codes, flags, and historical cutoff limitation.
+
+Live verification on 2026-12-18 inserted 27,923 observations into SQL Server (three ECB rates and 312 Eurostat HICP months). Replaying the download inserted zero rows. The opt-in live test passed (`1 passed`); the full local suite reported `120 passed, 6 skipped`, Ruff and mypy passed. See [`docs/environment_check.md`](docs/environment_check.md) for per-series counts and period ranges.

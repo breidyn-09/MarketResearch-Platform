@@ -40,3 +40,9 @@ Antes de T04, la base contenía nueve tablas heredadas: `AgentOutputs`, `Economi
 El usuario ejecutó la migración en su SQL Server y la prueba de repetición pasó. La comprobación de T04 se amplió para contrastar las tablas y el número de claves foráneas y restricciones CHECK de cada tabla mediante `INFORMATION_SCHEMA`. La ejecución desde PyCharm con Python 3.12 mostró una prueba aprobada.
 
 El usuario insertó EURUSD y las fuentes iniciales. La prueba de integración de T05 ejecutó el sembrado dos veces y terminó con `1 passed in 0.99s`. El entorno de comandos de Codex no pudo conectarse a la instancia local, por lo que la comprobación real se realizó en la sesión del usuario.
+
+## Verificación T12: BCE y Eurostat — 2026-12-18
+
+La prueba optativa en vivo consultó las tres series de tasas del BCE y el HICP de Eurostat y terminó con `1 passed`. La descarga real mediante `marketresearch ingest-europe` insertó **27,923 observaciones**: 10,214 para depósito (`DFR`), 7,183 para refinanciación principal (`MRR_FR`), 10,214 para facilidad marginal (`MLFR`) y 312 para HICP anual (`prc_hicp_minr`). La serie HICP cubre diciembre de 2000 a noviembre de 2026; las series del BCE llegan al 18 de diciembre de 2026. La consulta SQL confirmó ambos registros de fuente activos. La segunda ejecución insertó **cero** filas y clasificó las 27,923 como repeticiones. El HICP conserva las banderas estadísticas en el JSON crudo. Consulta [`data_sources.md`](data_sources.md) para la regla aproximada de `KnownTimeUtc` y la limitación de vintages de Eurostat.
+
+La validación de código terminó con `120 passed, 6 skipped`; el test optativo en vivo de ECB/Eurostat pasó por separado (`1 passed`). Ruff informó `All checks passed!` y mypy `Success: no issues found in 40 source files`.

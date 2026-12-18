@@ -13,6 +13,7 @@ from marketresearch.config.settings import load_settings
 from marketresearch.db.connection import DatabaseConnectionError
 from marketresearch.db.migrate import migrate_database
 from marketresearch.db.seed import seed_database
+from marketresearch.ingest.economic_europe import ingest_europe_database
 from marketresearch.ingest.economic_fred import ingest_fred_database
 from marketresearch.ingest.market import ingest_market_database
 
@@ -48,6 +49,9 @@ def build_parser() -> argparse.ArgumentParser:
     market_ingest.add_argument("--start", required=True, type=_parse_aware_datetime)
     market_ingest.add_argument("--end", required=True, type=_parse_aware_datetime)
     subcommands.add_parser("ingest-fred", help="ingest US economic series and historical vintages")
+    subcommands.add_parser(
+        "ingest-europe", help="ingest euro area policy rates and HICP inflation"
+    )
     return parser
 
 
@@ -104,6 +108,26 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"inserted={fred_result.observations_inserted}, "
                 f"duplicates={fred_result.duplicates}, "
                 f"missing_values_skipped={fred_result.missing_values_skipped}"
+            )
+        return 0
+    if args.command == "ingest-europe":
+        try:
+            europe_summary = ingest_europe_database(load_settings())
+        except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
+            parser.exit(1, f"{parser.prog}: European economic ingestion failed: {exc}\n")
+        print(
+            "European economic ingestion complete: "
+            f"inserted={europe_summary.observations_inserted}, "
+            f"duplicates={europe_summary.duplicates}, "
+            f"missing_values_skipped={europe_summary.missing_values_skipped}"
+        )
+        for europe_result in europe_summary.series:
+            print(
+                f"{europe_result.provider_series_code}: "
+                f"received={europe_result.observations_received}, "
+                f"inserted={europe_result.observations_inserted}, "
+                f"duplicates={europe_result.duplicates}, "
+                f"missing_values_skipped={europe_result.missing_values_skipped}"
             )
         return 0
 
