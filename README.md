@@ -63,3 +63,18 @@ The opt-in integration check applies the migration twice and checks the tables, 
 $env:MARKETRESEARCH_RUN_MIGRATION_INTEGRATION = '1'
 & '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_migrations.py
 ```
+
+## Seed initial reference data
+
+After migration, insert the `EURUSD` asset and the officially documented providers and RSS feeds. This command is idempotent and leaves existing rows and operator-set active flags unchanged. See [`docs/data_sources.md`](docs/data_sources.md) for the sources and verification notes.
+
+```powershell
+& '.\.venv\Scripts\python.exe' -m marketresearch seed
+```
+
+The opt-in integration check runs the seed twice and verifies the asset and source registry:
+
+```powershell
+$env:MARKETRESEARCH_RUN_SEED_INTEGRATION = '1'
+& '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_seed_integration.py
+```

@@ -11,6 +11,7 @@ from marketresearch import __version__
 from marketresearch.config.settings import load_settings
 from marketresearch.db.connection import DatabaseConnectionError
 from marketresearch.db.migrate import migrate_database
+from marketresearch.db.seed import seed_database
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -26,6 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subcommands = parser.add_subparsers(dest="command")
     subcommands.add_parser("migrate", help="create the database and apply SQL migrations")
+    subcommands.add_parser("seed", help="insert the initial EURUSD asset and data sources")
     return parser
 
 
@@ -39,6 +41,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
             parser.exit(1, f"{parser.prog}: migration failed: {exc}\n")
         print("Database migration 001 applied (or already up to date).")
+        return 0
+    if args.command == "seed":
+        try:
+            seed_database(load_settings())
+        except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
+            parser.exit(1, f"{parser.prog}: seed failed: {exc}\n")
+        print("EURUSD and initial source records are present.")
         return 0
 
     parser.print_help()
