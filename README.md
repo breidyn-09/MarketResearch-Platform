@@ -134,9 +134,9 @@ All source-client tests use a synthetic transport and `.invalid` URLs; they do n
 
 ## T10 MT5 market ingestion
 
-The `MetaTrader5` package is an optional Windows-only extra. Install it in the project environment with `python -m pip install -e ".[mt5]"`. Set `MT5_PATH` if the terminal is installed outside its normal location. Exness documents its MT4/MT5 server clock as GMT+0, so an Exness demo uses `Etc/UTC` for `MT5_BROKER_TIME_ZONE`; still compare chart labels and OHLC against imported bars before treating the clock check as complete. The adapter prefers an exact symbol such as `EURUSD`; when the broker adds a suffix, it accepts a single matching symbol such as `EURUSDm` and stops if the match is ambiguous.
+The `MetaTrader5` package is an optional Windows-only extra. Install it in the project environment with `python -m pip install -e ".[mt5]"`. Set `MT5_PATH` if the terminal is installed outside its normal location. Exness documents its MT4/MT5 server clock as GMT+0, so an Exness demo uses `Etc/UTC` for `MT5_BROKER_TIME_ZONE`. The live T10 check matched MT5 chart labels and OHLC against imported H1 and M5 bars; this spot check does not cover other dates or seasonal clock transitions. The adapter prefers an exact symbol such as `EURUSD`; when the broker adds a suffix, it accepts a single matching symbol such as `EURUSDm` and stops if the match is ambiguous.
 
-The official MT5 Python reference says `copy_rates_range` takes UTC datetimes and returns bar times in UTC. The adapter therefore interprets the returned Unix timestamp directly as UTC. The ingestion layer separately stores the broker chart timezone and its per-bar UTC offset, including DST changes. See [`docs/mt5_clock_check.md`](docs/mt5_clock_check.md) for the current terminal check and the comparison steps.
+The official MT5 Python reference says `copy_rates_range` takes UTC datetimes and returns bar times in UTC. The adapter therefore interprets the returned Unix timestamp directly as UTC. The ingestion layer separately stores the broker chart timezone and its per-bar UTC offset, including DST changes. See [`docs/mt5_clock_check.md`](docs/mt5_clock_check.md) for the live terminal check and sample comparisons.
 
 After configuring a verified timezone, a range can be ingested with the read-only demo connector:
 
