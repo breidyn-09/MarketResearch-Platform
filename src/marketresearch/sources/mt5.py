@@ -118,17 +118,53 @@ class MetaTrader5RatesSource:
                 raise Mt5SourceError(f"MT5 account_info failed: {api.last_error()!r}")
             if getattr(account, "trade_mode", None) != api.ACCOUNT_TRADE_MODE_DEMO:
                 raise Mt5SourceError("MT5 terminal must be logged into a demo account")
-            if not api.symbol_select(symbol, True):
-                raise Mt5SourceError(
-                    f"MT5 could not select symbol {symbol!r}: {api.last_error()!r}"
-                )
-            raw_rates = api.copy_rates_range(symbol, timeframe_value, start, end)
+            broker_symbol = self._select_symbol(api, symbol)
+            raw_rates = api.copy_rates_range(
+                broker_symbol, timeframe_value, start, end
+            )
             if raw_rates is None:
                 raise Mt5SourceError(f"MT5 copy_rates_range failed: {api.last_error()!r}")
             bars = tuple(self._parse_rate(rate) for rate in raw_rates)
             return tuple(sorted(bars, key=lambda bar: bar.bar_open_time_utc))
         finally:
             api.shutdown()
+
+    @classmethod
+    def _select_symbol(cls, api: MetaTrader5Api, symbol: str) -> str:
+        """Select the exact symbol or its sole broker-suffixed match."""
+        if api.symbol_select(symbol, True):
+            return symbol
+        original_error = api.last_error()
+        symbols_get = getattr(api, "symbols_get", None)
+        if symbols_get is None:
+            raise Mt5SourceError(
+                f"MT5 could not select symbol {symbol!r}: {original_error!r}"
+            )
+        candidates = symbols_get(f"{symbol}*")
+        matches: list[str] = []
+        for candidate in candidates or ():
+            try:
+                name = str(cls._field(candidate, "name"))
+            except (KeyError, TypeError):
+                continue
+            if name.casefold().startswith(symbol.casefold()) and name not in matches:
+                matches.append(name)
+        if len(matches) == 1:
+            broker_symbol = matches[0]
+            if api.symbol_select(broker_symbol, True):
+                return broker_symbol
+            raise Mt5SourceError(
+                f"MT5 could not select broker symbol {broker_symbol!r}: "
+                f"{api.last_error()!r}"
+            )
+        if len(matches) > 1:
+            raise Mt5SourceError(
+                f"MT5 symbol {symbol!r} is ambiguous; matching symbols: "
+                f"{', '.join(matches)}"
+            )
+        raise Mt5SourceError(
+            f"MT5 could not select symbol {symbol!r}: {original_error!r}"
+        )
 
     def _load_api(self) -> MetaTrader5Api:
         if self._api is None:

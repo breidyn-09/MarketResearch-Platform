@@ -1,17 +1,28 @@
-# MT5 broker clock verification
+# MT5 demo feed and broker clock check
 
 ## Current observation
 
-The installed terminal is MetaTrader 5 build `5.0.0.6140`. On 2026-12-18, Help > Check For Updates > Latest Release Version reported `you are using the latest version`. The terminal opened with a MetaQuotes-Demo profile and EURUSD charts, but its Journal reported `authorization on MetaQuotes-Demo failed (Invalid account)` and the connection indicator showed `0 / 0 Kb`. No usable live quote history was available, so the broker's chart-time offset has **not** been measured and `MT5_BROKER_TIME_ZONE` must remain unset until a valid demo account connects.
+On 2026-12-18, MetaTrader 5 showed an active Exness demo account on `Exness-MT5Trial11`, with EURUSD quotes arriving. The Python API did not expose the exact symbol `EURUSD`; `symbols_get("EURUSD*")` returned the broker symbol `EURUSDm`. The adapter now selects that unique suffix while recording the data under the project's canonical `EURUSD` asset. It stops with an ambiguity error if a broker exposes more than one matching symbol.
 
-The MQL5 Python reference says that `copy_rates_range` accepts UTC bounds and returns bar times in UTC. The adapter converts the returned Unix seconds directly to UTC and does not subtract a guessed broker offset. The broker's chart timezone and the offset effective at each bar open are stored separately for audit. See the [official `copy_rates_range` reference](https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py).
+The read-only ingestion ran over `2026-12-16T00:00:00Z` through `2026-12-17T00:00:00Z` with `MT5_BROKER_TIME_ZONE=Etc/UTC`. It inserted 420 closed bars:
 
-## Verification steps after the terminal connects
+| Timeframe | Bars inserted | Replay duplicates |
+| --- | ---: | ---: |
+| M5 | 289 | 289 |
+| M15 | 97 | 97 |
+| H1 | 25 | 25 |
+| H4 | 7 | 7 |
+| D1 | 2 | 2 |
+| **Total** | **420** | **420** |
 
-1. Sign in through the terminal itself to a valid demo account, or create a demo account there if needed. The built-in updater currently reports the terminal is already on the latest release. Do not put account passwords in `.env` or the project.
-2. Confirm the Journal has no authorization failure and the connection indicator shows received data. Confirm the actual broker/server name and the exact EURUSD symbol shown in Market Watch.
-3. Identify the broker's IANA timezone from its documentation or support. Compare several closed M5 and H1 candle labels on the MT5 chart to the Python output and an independent UTC clock. Match OHLC values as well as candle times.
-4. Record the chart-server offset from UTC and repeat for winter and summer historical dates to verify any DST change. Only then set `MT5_BROKER_TIME_ZONE` to the verified IANA timezone in the local `.env`.
-5. Install the optional package, apply migration 001c, and ingest a short range. Inspect `BarOpenTimeUtc`, `KnownTimeUtc`, `BrokerTimeZone`, `BrokerUtcOffsetMinutes`, and OHLC values in `dbo.MarketData`. Verify rerunning the same range reports duplicates and inserts no second copy.
+No open bars were skipped for this range. Replaying the same range inserted zero new rows and reported 420 duplicates, confirming persistence and the SQL natural key. No trade operations were made.
 
-Until those steps pass with the user's connected demo feed, the clock conversion and DST handling have synthetic test coverage only; they are not recorded as verified against the broker.
+Exness documents its MetaTrader server clock as GMT+0, so `Etc/UTC` was used for this account. A separate visual comparison of chart candle labels and OHLC values against the stored bars is still pending; complete that check before treating the broker-clock verification as fully closed. The official [Exness timezone guidance](https://get.exness.help/hc/en-us/articles/360014390760-What-is-the-default-timezone-set-for-MetaTrader) and [MQL5 `copy_rates_range` reference](https://www.mql5.com/en/docs/python_metatrader5/mt5copyratesrange_py) describe the server clock and UTC timestamps respectively.
+
+## Remaining clock check
+
+1. In MT5, open the `EURUSDm` H1 chart and select a closed candle in the imported range.
+2. Compare its chart time and OHLC values with the matching `EURUSD`/H1 row in `dbo.MarketData`. Because Exness documents GMT+0, the displayed candle time should equal `BarOpenTimeUtc`.
+3. Repeat for an M5 candle and confirm `KnownTimeUtc` equals its close time.
+
+The connector requires a demo account and performs read-only market-data calls. Keep trading passwords in MT5; do not put them in `.env` or the repository.

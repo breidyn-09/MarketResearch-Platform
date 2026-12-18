@@ -134,7 +134,7 @@ All source-client tests use a synthetic transport and `.invalid` URLs; they do n
 
 ## T10 MT5 market ingestion
 
-The `MetaTrader5` package is an optional Windows-only extra. Install it in the project environment with `python -m pip install -e ".[mt5]"`. Set `MT5_PATH` if the terminal is installed outside its normal location. Before ingestion, identify the broker's IANA timezone from a connected demo session and compare the terminal's chart labels against the UTC timestamps returned by the Python API. Set that verified value in `MT5_BROKER_TIME_ZONE`; the application deliberately does not guess it.
+The `MetaTrader5` package is an optional Windows-only extra. Install it in the project environment with `python -m pip install -e ".[mt5]"`. Set `MT5_PATH` if the terminal is installed outside its normal location. Exness documents its MT4/MT5 server clock as GMT+0, so an Exness demo uses `Etc/UTC` for `MT5_BROKER_TIME_ZONE`; still compare chart labels and OHLC against imported bars before treating the clock check as complete. The adapter prefers an exact symbol such as `EURUSD`; when the broker adds a suffix, it accepts a single matching symbol such as `EURUSDm` and stops if the match is ambiguous.
 
 The official MT5 Python reference says `copy_rates_range` takes UTC datetimes and returns bar times in UTC. The adapter therefore interprets the returned Unix timestamp directly as UTC. The ingestion layer separately stores the broker chart timezone and its per-bar UTC offset, including DST changes. See [`docs/mt5_clock_check.md`](docs/mt5_clock_check.md) for the current terminal check and the comparison steps.
 
