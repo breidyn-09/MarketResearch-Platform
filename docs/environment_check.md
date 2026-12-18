@@ -1,0 +1,32 @@
+# T00: verificación del entorno
+
+Fecha de comprobación: 2026-12-17
+Directorio inspeccionado: `C:\Users\Lenovo\Documents\Codex\2026-12-17\hol`
+
+## Resultado
+
+T00 quedó verificada con los datos que el usuario comprobó desde PowerShell. Python 3.12.10 está disponible y la conexión a SQL Server funcionó con autenticación Windows. El lanzador `py` no detecta Python 3.12, aunque se puede ejecutar por su ruta completa. La base `MarketResearch` ya existe; no se creó ni modificó.
+
+## Comprobaciones
+
+| Componente | Resultado observado | Estado |
+| --- | --- | --- |
+| Directorio | Solo estaban `work/` y `outputs/`; no había archivos de proyecto. | Verificado |
+| Git | `git version 2.56.1.windows.1`; el directorio no pertenece a un repositorio Git (`git rev-parse` falló). | Verificado |
+| Python | `py -0p` muestra Python 3.14.3 en `C:\Program Files\Python314\python.exe`, pero no detecta 3.12. La búsqueda de rutas encontró `C:\Users\Lenovo\AppData\Local\Programs\Python\Python312\python.exe`; ejecutarlo directamente confirmó Python 3.12.10 y pip 25.0.1. `py -3.12` todavía falla con “No suitable Python runtime found”. | Versión requerida disponible; problema de detección del lanzador `py`. Puede usarse la ruta completa mientras tanto. |
+| SQL Server instalado | El registro contiene la instancia `SQLSERVER2026`, versión de instalación `16.0.1000.6`, edición `Developer Edition`. La clave del servicio apunta a `sqlservr.exe` con `-sSQLSERVER2026`. | Instalación registrada; runtime no confirmado |
+| Autenticación SQL | El registro de la instancia contiene `LoginMode=2` (modo mixto configurado). | Configuración de registro verificada; inicio de sesión efectivo no probado |
+| Servicio SQL | El usuario confirmó que `MSSQL$SQLSERVER2026` aparece como `running` en su PowerShell. El entorno de esta sesión no puede consultar el servicio y no ve un proceso `sqlservr.exe`. | Running según el usuario; acceso desde esta sesión no confirmado |
+| Protocolos SQL | Registro: Shared Memory habilitado, TCP/IP deshabilitado, Named Pipes deshabilitado; SQL Browser está configurado en inicio manual. | Configuración leída; no se modificó |
+| Conexión y base | El resultado de `sqlcmd` ejecutado por el usuario confirma `ServerName=bre\SQLSERVER2026`, `ProductVersion=16.0.1230.4`, `Developer Edition (64-bit)`, `IntegratedOnly=0` y `MarketResearchDbId=9`. La conexión con `-E` funcionó. | Conexión Windows confirmada; modo mixto confirmado; la base existe. Inventario de tablas pendiente. |
+| Driver ODBC | El registro de 64 bits lista `ODBC Driver 17 for SQL Server` y `SQL Server`; no lista el Driver 18. `sqlcmd.exe` está instalado y usa Microsoft ODBC Driver 17. La consulta PowerShell por CIM no pudo acceder al recurso, por eso se contrastó el registro. | Driver 17 disponible; Driver 18 ausente |
+| MetaTrader 5 | Existe `C:\Program Files\MetaTrader 5\terminal64.exe`, versión de archivo/producto `5.0.0.6140`. No había proceso del terminal en ejecución. | Instalación verificada; sesión demo no comprobada |
+| Paquetes Python 3.12 | No están instalados `MetaTrader5`, `pyodbc`, `pytest`, `ruff` ni `mypy` en Python 3.12.10. | Requiere preparar el entorno del proyecto antes de usar esos paquetes. |
+
+## Bloqueos y continuación
+
+1. Consultar las tablas y vistas existentes en `MarketResearch` antes de aplicar cualquier esquema. La conexión directa desde el entorno de Codex aún falla por el aislamiento o los permisos de esta sesión, aunque desde PowerShell del usuario funciona.
+2. Opcionalmente, reparar o registrar Python 3.12.10 para que `py -3.12` lo detecte. No es necesario para ejecutar el intérprete por su ruta completa.
+3. Confirmar si MetaTrader 5 tiene una cuenta demo activa cuando se necesite esa verificación. No se comprobó ninguna sesión ni cuenta.
+
+T00 está completada. Se puede continuar con T01, pero antes de aplicar cambios SQL hay que inventariar las tablas existentes. La sesión de Codex aún no puede conectarse directamente al motor.
