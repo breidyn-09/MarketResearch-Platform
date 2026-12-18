@@ -14,6 +14,12 @@ def test_cli_parser_has_expected_program_name() -> None:
     assert build_parser().prog == "marketresearch"
 
 
+def test_cli_parser_includes_fred_vintage_ingestion() -> None:
+    args = build_parser().parse_args(["ingest-fred"])
+
+    assert args.command == "ingest-fred"
+
+
 def test_cli_parses_timezone_aware_market_ingestion_range() -> None:
     args = build_parser().parse_args(
         [

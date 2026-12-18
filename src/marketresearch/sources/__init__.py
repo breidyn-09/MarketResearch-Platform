@@ -6,5 +6,14 @@ from marketresearch.sources.base import (
     HttpResponse,
     HttpStatusError,
 )
+from marketresearch.sources.fred import FredObservation, FredSeriesMetadata, FredSource
 
-__all__ = ["HttpClient", "HttpRequestError", "HttpResponse", "HttpStatusError"]
+__all__ = [
+    "FredObservation",
+    "FredSeriesMetadata",
+    "FredSource",
+    "HttpClient",
+    "HttpRequestError",
+    "HttpResponse",
+    "HttpStatusError",
+]

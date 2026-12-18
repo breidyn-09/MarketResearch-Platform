@@ -13,6 +13,7 @@ from marketresearch.config.settings import load_settings
 from marketresearch.db.connection import DatabaseConnectionError
 from marketresearch.db.migrate import migrate_database
 from marketresearch.db.seed import seed_database
+from marketresearch.ingest.economic_fred import ingest_fred_database
 from marketresearch.ingest.market import ingest_market_database
 
 
@@ -46,6 +47,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     market_ingest.add_argument("--start", required=True, type=_parse_aware_datetime)
     market_ingest.add_argument("--end", required=True, type=_parse_aware_datetime)
+    subcommands.add_parser("ingest-fred", help="ingest US economic series and historical vintages")
     return parser
 
 
@@ -84,6 +86,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(
                 f"{result.timeframe}: inserted={result.bars_inserted}, "
                 f"duplicates={result.duplicates}, open_skipped={result.open_bars_skipped}"
+            )
+        return 0
+    if args.command == "ingest-fred":
+        try:
+            fred_summary = ingest_fred_database(load_settings())
+        except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
+            parser.exit(1, f"{parser.prog}: FRED ingestion failed: {exc}\n")
+        print(
+            "FRED ingestion complete: "
+            f"inserted={fred_summary.observations_inserted}, duplicates={fred_summary.duplicates}, "
+            f"missing_values_skipped={fred_summary.missing_values_skipped}"
+        )
+        for fred_result in fred_summary.series:
+            print(
+                f"{fred_result.series_id}: received={fred_result.observations_received}, "
+                f"inserted={fred_result.observations_inserted}, "
+                f"duplicates={fred_result.duplicates}, "
+                f"missing_values_skipped={fred_result.missing_values_skipped}"
             )
         return 0
 

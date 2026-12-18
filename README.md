@@ -152,3 +152,13 @@ The command covers M5, M15, H1, H4, and D1, skips bars that have not closed by t
 ```powershell
 & '.\.venv\Scripts\python.exe' -m pytest -q tests\unit\test_synthetic_mt5_market_ingest.py
 ```
+
+## T11 FRED and ALFRED economic ingestion
+
+Create a FRED account and request an API key using the [official FRED API key page](https://fred.stlouisfed.org/docs/api/api_key.html). Configure `FRED_API_KEY` in the local `.env` file; do not paste the key into source code or commit it. Run from PowerShell after `seed` has created the source row:
+
+```powershell
+& '.\.venv\Scripts\python.exe' -m marketresearch ingest-fred
+```
+
+The command downloads `CPIAUCSL`, `UNRATE`, `PAYEMS`, `FEDFUNDS`, and `GDPC1`, including the historical FRED/ALFRED versions for each observation, and stores them idempotently in `dbo.EconomicObservations`. FRED reports vintage dates rather than intraday release times, so `KnownTimeUtc` is set to the end of the UTC day shown by `realtime_start`. See [`docs/data_sources.md`](docs/data_sources.md) for the cutoff rule and official API references. The opt-in SQL/API integration check requires a real key in `.env` and `MARKETRESEARCH_RUN_FRED_INTEGRATION=1`; it uses real FRED values and rolls back its SQL rows.
