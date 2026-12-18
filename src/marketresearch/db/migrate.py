@@ -1,4 +1,4 @@
-"""Create the configured database and apply the core schema migration."""
+"""Create the configured database and apply schema migrations."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def _read_script(name: str) -> str:
 
 
 def migrate_database(settings: Settings) -> None:
-    """Create MarketResearch if needed and apply migration 001 atomically.
+    """Create MarketResearch if needed and apply the schema migrations atomically.
 
     Migration 001 verifies that the legacy schema contains only the nine known,
     empty tables before replacing them. Any unexpected table or row aborts it.
@@ -38,4 +38,6 @@ def migrate_database(settings: Settings) -> None:
         master.close()
 
     with transaction(settings) as connection:
-        connection.cursor().execute(_read_script("001_core.sql"))
+        cursor = connection.cursor()
+        cursor.execute(_read_script("001_core.sql"))
+        cursor.execute(_read_script("001a_event_provenance.sql"))

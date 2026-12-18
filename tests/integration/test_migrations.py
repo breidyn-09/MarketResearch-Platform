@@ -67,9 +67,7 @@ EXPECTED_CONSTRAINT_COUNTS = {
 def test_core_migration_is_repeatable_and_has_constraints() -> None:
     """Apply migration twice and verify its tables and relational constraints."""
     if os.getenv("MARKETRESEARCH_RUN_MIGRATION_INTEGRATION") != "1":
-        pytest.skip(
-            "Set MARKETRESEARCH_RUN_MIGRATION_INTEGRATION=1 to apply the SQL migration."
-        )
+        pytest.skip("Set MARKETRESEARCH_RUN_MIGRATION_INTEGRATION=1 to apply the SQL migration.")
 
     settings = load_settings()
     migrate_database(settings)
@@ -93,6 +91,18 @@ def test_core_migration_is_repeatable_and_has_constraints() -> None:
         constraints = Counter((row[0], row[1]) for row in cursor.fetchall())
         cursor.execute("SELECT COUNT(*) FROM dbo.SchemaMigrations WHERE Version = '001'")
         migration_record_count = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM dbo.SchemaMigrations WHERE Version = '001a'")
+        provenance_migration_count = cursor.fetchone()[0]
+        cursor.execute(
+            """
+            SELECT TABLE_NAME, COLUMN_NAME
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME IN
+                ('EventSources', 'EventEntities', 'EventAssets')
+              AND COLUMN_NAME = 'KnownTimeUtc'
+            """
+        )
+        provenance_columns = {(row[0], row[1]) for row in cursor.fetchall()}
 
     assert EXPECTED_TABLES <= tables
     assert EXPECTED_TABLES == set(EXPECTED_CONSTRAINT_COUNTS)
@@ -100,3 +110,9 @@ def test_core_migration_is_repeatable_and_has_constraints() -> None:
         assert constraints[table, "FOREIGN KEY"] == foreign_keys, table
         assert constraints[table, "CHECK"] == checks, table
     assert migration_record_count == 1
+    assert provenance_migration_count == 1
+    assert provenance_columns == {
+        ("EventSources", "KnownTimeUtc"),
+        ("EventEntities", "KnownTimeUtc"),
+        ("EventAssets", "KnownTimeUtc"),
+    }

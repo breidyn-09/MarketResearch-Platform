@@ -67,7 +67,7 @@ Run the synthetic contract tests with `python -m pytest -q tests/unit/test_synth
 
 ## Apply the core database schema
 
-The first migration creates the `MarketResearch` database if needed and applies the 22-table core schema. The existing nine legacy tables were inventoried with zero rows. Before dropping them, the migration checks again that every legacy table is empty and that no unexpected user tables exist; it stops without changing the schema if either check fails. Re-running the command is safe after migration 001 has been recorded.
+The migrations create the `MarketResearch` database if needed, apply the 22-table core schema, and record when event-source, entity, and asset links became known. The original migration checks that every inventoried legacy table is empty and that no unexpected user tables exist before replacing them. Migration `001a` timestamps existing event links at migration time because their earlier availability cannot be recovered. Re-running the command is safe after both migrations have been recorded.
 
 Run this from PowerShell:
 
@@ -76,7 +76,7 @@ Set-Location 'C:\Users\Lenovo\Documents\Codex\2026-12-17\hol\MarketResearch'
 & '.\.venv\Scripts\python.exe' -m marketresearch migrate
 ```
 
-The opt-in integration check applies the migration twice and checks the tables, foreign keys, check constraints, and migration record:
+The opt-in integration check applies both migrations twice and checks the tables, foreign keys, check constraints, event-link timestamps, and migration records:
 
 ```powershell
 $env:MARKETRESEARCH_RUN_MIGRATION_INTEGRATION = '1'
@@ -96,4 +96,17 @@ The opt-in integration check runs the seed twice and verifies the asset and sour
 ```powershell
 $env:MARKETRESEARCH_RUN_SEED_INTEGRATION = '1'
 & '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_seed_integration.py
+```
+
+## Time-qualified repositories
+
+T07 provides repositories for market bars, economic observations and releases, events and their links, analysis runs, agent outputs, market contexts, signal definitions and signals, and outcomes. Repository reads require a timezone-aware `as_of` timestamp. They bind its UTC value directly to SQL Server predicates. Market bars must be closed. Economic observations select the latest vintage that was known by the cutoff. Event links carry their own `KnownTimeUtc` so a later source, entity, or asset association stays out of earlier analysis.
+
+Pass an open `pyodbc.Connection` to a repository. The calling code owns its transaction and connection. This keeps all writes in one run atomic and lets integration checks roll synthetic rows back. New agent outputs verify every evidence ID and its stored availability time before saving. Contexts check their run, cutoff, inputs, and evidence. Signals require a frozen definition, and outcomes require their evaluation horizon to have elapsed.
+
+The read-only SQL cutoff test can run without SQL Server using `python -m pytest -q tests/leakage`. The opt-in integration test creates synthetic database rows inside one transaction and rolls them back afterward:
+
+```powershell
+$env:MARKETRESEARCH_RUN_REPOSITORY_INTEGRATION = '1'
+& '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_repository_cutoffs.py
 ```

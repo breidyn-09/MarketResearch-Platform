@@ -40,7 +40,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             migrate_database(load_settings())
         except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
             parser.exit(1, f"{parser.prog}: migration failed: {exc}\n")
-        print("Database migration 001 applied (or already up to date).")
+        print("Database migrations 001 and 001a applied (or already up to date).")
         return 0
     if args.command == "seed":
         try:
