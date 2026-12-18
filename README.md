@@ -162,3 +162,5 @@ Create a FRED account and request an API key using the [official FRED API key pa
 ```
 
 The command downloads `CPIAUCSL`, `UNRATE`, `PAYEMS`, `FEDFUNDS`, and `GDPC1`, including the historical FRED/ALFRED versions for each observation, and stores them idempotently in `dbo.EconomicObservations`. FRED reports vintage dates rather than intraday release times, so `KnownTimeUtc` is set to the end of the UTC day shown by `realtime_start`. See [`docs/data_sources.md`](docs/data_sources.md) for the cutoff rule and official API references. The opt-in SQL/API integration check requires a real key in `.env` and `MARKETRESEARCH_RUN_FRED_INTEGRATION=1`; it uses real FRED values and rolls back its SQL rows.
+
+Live verification on 2026-12-18 stored 24,114 observations across the five series. Re-running the command added no rows, and the real-vintage SQL/API integration check passed (`1 passed`). The first download skipped 239 missing GDPC1 values returned by FRED. Counts and the cutoff convention are recorded in [`docs/data_sources.md`](docs/data_sources.md).

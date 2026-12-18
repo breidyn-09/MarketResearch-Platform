@@ -26,7 +26,10 @@ T00 quedó verificada con los datos que el usuario comprobó desde PowerShell. P
 ## Bloqueos y continuación
 
 1. Opcionalmente, reparar o registrar Python 3.12.10 para que `py -3.12` lo detecte. El entorno virtual del proyecto funciona.
-2. Configurar una clave gratuita de FRED en el archivo local `.env` para completar la descarga real y la prueba de integración de T11. El registro de FRED permanece inactivo mientras falte la clave.
+
+## Validación T11 FRED/ALFRED — 2026-12-18
+
+El usuario configuró la clave en `.env` (ignorado por Git). La ingesta real activó el registro `FRED / ALFRED` y guardó 24,114 observaciones entre CPIAUCSL, FEDFUNDS, GDPC1, PAYEMS y UNRATE. Una repetición no agregó filas. La prueba optativa de integración consultó revisiones reales de UNRATE, verificó que dos cortes `as_of` devolvieran los vintages correctos y terminó con `1 passed`; las inserciones de prueba quedaron revertidas. Ver [`data_sources.md`](data_sources.md) para los conteos y la regla de disponibilidad al final del día UTC.
 
 T00 y T03 están completadas. T01 y T02 también pasaron sus pruebas.
 
