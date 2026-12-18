@@ -24,6 +24,20 @@ Copy `.env.example` to `.env` and fill in local settings when they are needed. K
 
 `SQL_SERVER` is required when loading runtime settings. `SQL_AUTH` accepts `windows` or `sql`; SQL authentication also requires `SQL_USER` and `SQL_PASSWORD`. The application behavior defaults live in `src/marketresearch/config/default.yaml`. They are validated and serialized as canonical JSON so the same configuration produces the same SHA-256 hash. Credentials and API keys are not part of that hash.
 
+The local `.env` is configured for the verified instance `.\SQLSERVER2026` with Windows Authentication and the `MarketResearch` database.
+
+## Verify the SQL connection
+
+From PowerShell:
+
+```powershell
+Set-Location 'C:\Users\Lenovo\Documents\Codex\2026-12-17\hol\MarketResearch'
+$env:MARKETRESEARCH_RUN_INTEGRATION = '1'
+& '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_db_connection.py
+```
+
+This runs a read-only `SELECT 1` using the real local SQL Server connection.
+
 ## Current command
 
 ```powershell
