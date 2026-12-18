@@ -121,3 +121,13 @@ The SQL Server repository integration check saves a synthetic cycle with confide
 $env:MARKETRESEARCH_RUN_REPOSITORY_INTEGRATION = '1'
 & '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_repository_cutoffs.py
 ```
+
+## T09 HTTP source base
+
+`marketresearch.sources.HttpClient` uses the Python standard library and supports explicit timeouts, bounded exponential retries for transient network failures and HTTP statuses, and `Retry-After`. Retries are limited to idempotent read methods. Requests are paced per host at one request per second by default, configurable for stricter source limits. Logs include method, host, status, attempts, and elapsed time without recording URLs, query parameters, headers, or response bodies.
+
+All source-client tests use a synthetic transport and `.invalid` URLs; they do not contact external services:
+
+```powershell
+& '.\.venv\Scripts\python.exe' -m pytest -q tests\unit\test_synthetic_http_sources.py
+```
