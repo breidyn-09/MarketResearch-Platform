@@ -44,4 +44,22 @@ This runs a read-only `SELECT 1` using the real local SQL Server connection.
 python -m marketresearch --version
 ```
 
-The CLI and package skeleton are in place. Database migrations, source ingestion, and analysis commands will be added in their implementation tasks.
+The CLI currently supports the `migrate` command. Source ingestion and analysis commands will be added in later implementation tasks.
+
+## Apply the core database schema
+
+The first migration creates the `MarketResearch` database if needed and applies the 22-table core schema. The existing nine legacy tables were inventoried with zero rows. Before dropping them, the migration checks again that every legacy table is empty and that no unexpected user tables exist; it stops without changing the schema if either check fails. Re-running the command is safe after migration 001 has been recorded.
+
+Run this from PowerShell:
+
+```powershell
+Set-Location 'C:\Users\Lenovo\Documents\Codex\2026-12-17\hol\MarketResearch'
+& '.\.venv\Scripts\python.exe' -m marketresearch migrate
+```
+
+The opt-in integration check applies the migration twice and checks the tables, foreign keys, check constraints, and migration record:
+
+```powershell
+$env:MARKETRESEARCH_RUN_MIGRATION_INTEGRATION = '1'
+& '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_migrations.py
+```

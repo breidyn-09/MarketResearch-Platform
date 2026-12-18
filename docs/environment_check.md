@@ -18,15 +18,17 @@ T00 quedó verificada con los datos que el usuario comprobó desde PowerShell. P
 | Autenticación SQL | El registro de la instancia contiene `LoginMode=2` (modo mixto configurado). | Configuración de registro verificada; inicio de sesión efectivo no probado |
 | Servicio SQL | El usuario confirmó que `MSSQL$SQLSERVER2026` aparece como `running` en su PowerShell. El entorno de esta sesión no puede consultar el servicio y no ve un proceso `sqlservr.exe`. | Running según el usuario; acceso desde esta sesión no confirmado |
 | Protocolos SQL | Registro: Shared Memory habilitado, TCP/IP deshabilitado, Named Pipes deshabilitado; SQL Browser está configurado en inicio manual. | Configuración leída; no se modificó |
-| Conexión y base | El resultado de `sqlcmd` ejecutado por el usuario confirma `ServerName=bre\SQLSERVER2026`, `ProductVersion=16.0.1230.4`, `Developer Edition (64-bit)`, `IntegratedOnly=0` y `MarketResearchDbId=9`. La conexión con `-E` funcionó. Después, la prueba PyODBC desde el PowerShell del usuario ejecutó `SELECT 1` correctamente (`1 passed in 0.71s`). | Conexión Windows confirmada; modo mixto confirmado; la base existe; T03 verificada. Inventario de tablas pendiente. |
+| Conexión y base | El resultado de `sqlcmd` ejecutado por el usuario confirma `ServerName=bre\SQLSERVER2026`, `ProductVersion=16.0.1230.4`, `Developer Edition (64-bit)`, `IntegratedOnly=0` y `MarketResearchDbId=9`. La conexión con `-E` funcionó. La prueba PyODBC desde el PowerShell del usuario ejecutó `SELECT 1` correctamente (`1 passed in 0.71s`). | Conexión Windows confirmada; modo mixto confirmado; la base existe; T03 verificada. |
 | Driver ODBC | El registro de 64 bits lista `ODBC Driver 17 for SQL Server` y `SQL Server`; no lista el Driver 18. `sqlcmd.exe` está instalado y usa Microsoft ODBC Driver 17. La consulta PowerShell por CIM no pudo acceder al recurso, por eso se contrastó el registro. | Driver 17 disponible; Driver 18 ausente |
 | MetaTrader 5 | Existe `C:\Program Files\MetaTrader 5\terminal64.exe`, versión de archivo/producto `5.0.0.6140`. No había proceso del terminal en ejecución. | Instalación verificada; sesión demo no comprobada |
-| Paquetes Python 3.12 | No están instalados `MetaTrader5`, `pyodbc`, `pytest`, `ruff` ni `mypy` en Python 3.12.10. | Requiere preparar el entorno del proyecto antes de usar esos paquetes. |
+| Paquetes Python 3.12 | En el Python global 3.12.10 no estaban instalados `MetaTrader5`, `pyodbc`, `pytest`, `ruff` ni `mypy`. El entorno `.venv` del proyecto sí tiene `pyodbc`, `pytest`, `ruff` y `mypy`; MetaTrader5 queda pendiente para la fase de ingesta. | Entorno virtual listo para infraestructura; MT5 pendiente. |
 
 ## Bloqueos y continuación
 
-1. Consultar las tablas y vistas existentes en `MarketResearch` antes de aplicar cualquier esquema. La conexión directa desde el entorno de Codex aún falla por el aislamiento o los permisos de esta sesión, aunque desde PowerShell del usuario funciona.
+1. Ejecutar T04 desde el PowerShell del usuario. El migrador vuelve a verificar las tablas y sus filas en SQL Server, justo antes de reemplazar las estructuras heredadas.
 2. Opcionalmente, reparar o registrar Python 3.12.10 para que `py -3.12` lo detecte. No es necesario para ejecutar el intérprete por su ruta completa.
 3. Confirmar si MetaTrader 5 tiene una cuenta demo activa cuando se necesite esa verificación. No se comprobó ninguna sesión ni cuenta.
 
-T00 y T03 están completadas. T01 y T02 también pasaron sus pruebas. Antes de T04 hay que inventariar las tablas existentes para preservar el contenido actual de la base.
+T00 y T03 están completadas. T01 y T02 también pasaron sus pruebas.
+
+La base contiene nueve tablas heredadas: `AgentOutputs`, `EconomicData`, `FinalAnalyses`, `GeopoliticalEvents`, `MarketContexts`, `MarketData`, `NewsEvents`, `Outcomes` y `Sources`. La consulta reportó cero filas en cada una. Seis (`AgentOutputs`, `FinalAnalyses`, `MarketContexts`, `MarketData`, `Outcomes`, `Sources`) también aparecen en el esquema objetivo con definiciones distintas. El script T04 comprueba otra vez que no haya filas ni tablas inesperadas y después reemplaza las nueve estructuras heredadas por el esquema de 22 tablas.

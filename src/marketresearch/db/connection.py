@@ -48,13 +48,15 @@ def build_connection_string(
     settings: Settings,
     *,
     installed_drivers: Sequence[str] | None = None,
+    database: str | None = None,
 ) -> str:
     """Build an ODBC string without logging or returning credential values separately."""
     driver = choose_odbc_driver(installed_drivers)
+    database_name = database or settings.sql_database
     parts = [
         f"DRIVER={_brace_value(driver)}",
         f"SERVER={_brace_value(settings.sql_server)}",
-        f"DATABASE={_brace_value(settings.sql_database)}",
+        f"DATABASE={_brace_value(database_name)}",
         "Encrypt=yes",
         "TrustServerCertificate=yes",
     ]
@@ -79,15 +81,21 @@ def open_connection(
     *,
     installed_drivers: Sequence[str] | None = None,
     connect_fn: Callable[..., pyodbc.Connection] | None = None,
+    database: str | None = None,
+    autocommit: bool = False,
 ) -> pyodbc.Connection:
     """Open a SQL Server connection and hide driver error details from callers."""
-    connection_string = build_connection_string(settings, installed_drivers=installed_drivers)
+    connection_string = build_connection_string(
+        settings,
+        installed_drivers=installed_drivers,
+        database=database,
+    )
     connect = connect_fn or pyodbc.connect
     try:
         return connect(
             connection_string,
             timeout=CONNECTION_TIMEOUT_SECONDS,
-            autocommit=False,
+            autocommit=autocommit,
         )
     except pyodbc.Error as exc:
         driver = choose_odbc_driver(installed_drivers)

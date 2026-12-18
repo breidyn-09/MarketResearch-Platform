@@ -70,6 +70,16 @@ def test_windows_auth_connection_string_has_no_sql_credentials() -> None:
     assert "PWD=" not in connection_string
 
 
+def test_connection_string_can_target_master_for_database_creation() -> None:
+    connection_string = build_connection_string(
+        fake_settings(),
+        installed_drivers=FAKE_ODBC_DRIVERS,
+        database="master",
+    )
+
+    assert "DATABASE={master}" in connection_string
+
+
 def test_sql_auth_connection_string_uses_synthetic_credentials() -> None:
     settings = fake_settings(
         sql_auth="sql",
@@ -98,6 +108,25 @@ def test_open_connection_hides_synthetic_driver_error() -> None:
 
     assert synthetic_secret not in str(error.value)
     assert isinstance(error.value.__cause__, pyodbc.Error)
+
+
+def test_open_connection_passes_autocommit_setting() -> None:
+    connect_options: dict[str, Any] = {}
+
+    def fake_connect(*_: Any, **kwargs: Any) -> pyodbc.Connection:
+        connect_options.update(kwargs)
+        return FakeConnection()  # type: ignore[return-value]
+
+    connection = open_connection(
+        fake_settings(),
+        installed_drivers=FAKE_ODBC_DRIVERS,
+        connect_fn=fake_connect,
+        database="master",
+        autocommit=True,
+    )
+    connection.close()
+
+    assert connect_options["autocommit"] is True
 
 
 def test_transaction_commits_and_closes_on_success() -> None:
