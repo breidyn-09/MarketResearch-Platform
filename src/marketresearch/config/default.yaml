@@ -1,0 +1,16 @@
+schema_version: "1"
+technical:
+  ema_fast_period: 20
+  ema_slow_period: 50
+  donchian_period: 20
+statistical:
+  neighbors: null
+  minimum_effective_n: null
+evaluation:
+  target_atr: 1.5
+  stop_atr: 1.0
+  max_hold_bars_h1: 24
+  assumed_slippage_pips: null
+decision:
+  confidence_threshold: null
+  signal_reliability_threshold: null

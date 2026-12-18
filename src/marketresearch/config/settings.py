@@ -1,0 +1,138 @@
+"""Environment settings and versioned application configuration."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Secrets and machine-specific connection settings loaded from environment or `.env`."""
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_ignore_empty=True,
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    sql_server: str
+    sql_database: str = "MarketResearch"
+    sql_auth: Literal["windows", "sql"] = "windows"
+    sql_user: str | None = None
+    sql_password: SecretStr | None = None
+    fred_api_key: SecretStr | None = None
+    bls_api_key: SecretStr | None = None
+    mt5_path: str | None = None
+    llm_backend: str = "ollama"
+    ollama_model: str | None = None
+
+    @field_validator("sql_server", "sql_database")
+    @classmethod
+    def reject_blank_values(cls, value: str) -> str:
+        """Reject blank connection fields while allowing empty `.env.example` placeholders."""
+        if not value.strip():
+            raise ValueError("must not be blank")
+        return value.strip()
+
+    @model_validator(mode="after")
+    def require_sql_credentials_for_sql_auth(self) -> Settings:
+        """Require a username and password when SQL authentication is selected."""
+        if self.sql_auth == "sql":
+            if not self.sql_user or not self.sql_user.strip():
+                raise ValueError("SQL_USER is required when SQL_AUTH=sql")
+            if self.sql_password is None or not self.sql_password.get_secret_value().strip():
+                raise ValueError("SQL_PASSWORD is required when SQL_AUTH=sql")
+        return self
+
+
+class StrictConfigModel(BaseModel):
+    """Base for versioned config files that reject unknown keys."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class TechnicalConfig(StrictConfigModel):
+    ema_fast_period: int = Field(gt=0)
+    ema_slow_period: int = Field(gt=0)
+    donchian_period: int = Field(gt=0)
+
+
+class StatisticalConfig(StrictConfigModel):
+    neighbors: int | None = Field(default=None, gt=0)
+    minimum_effective_n: int | None = Field(default=None, gt=0)
+
+
+class EvaluationConfig(StrictConfigModel):
+    target_atr: float = Field(gt=0)
+    stop_atr: float = Field(gt=0)
+    max_hold_bars_h1: int = Field(gt=0)
+    assumed_slippage_pips: float | None = Field(default=None, ge=0)
+
+
+class DecisionConfig(StrictConfigModel):
+    confidence_threshold: float | None = Field(default=None, ge=0, le=1)
+    signal_reliability_threshold: float | None = Field(default=None, ge=0, le=1)
+
+
+class AppConfig(StrictConfigModel):
+    """Structured, hashable configuration for research behavior."""
+
+    schema_version: str
+    technical: TechnicalConfig
+    statistical: StatisticalConfig
+    evaluation: EvaluationConfig
+    decision: DecisionConfig
+
+    @property
+    def canonical_json(self) -> str:
+        """Return canonical JSON suitable for persistence and stable hashing."""
+        return json.dumps(
+            self.model_dump(mode="json"),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+    @property
+    def config_hash(self) -> str:
+        """Return the SHA-256 hash of the canonical configuration JSON."""
+        return hashlib.sha256(self.canonical_json.encode("utf-8")).hexdigest()
+
+
+def load_app_config(path: Path | None = None) -> AppConfig:
+    """Load and validate YAML config, defaulting to the packaged `default.yaml`."""
+    config_path = path or Path(__file__).with_name("default.yaml")
+    try:
+        raw_config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValueError(f"Could not read configuration file: {config_path}") from exc
+    if not isinstance(raw_config, dict):
+        raise ValueError(f"Configuration file must contain a YAML mapping: {config_path}")
+    return AppConfig.model_validate(raw_config)
+
+
+def load_settings(*, env_file: str | Path | None = ".env") -> Settings:
+    """Load environment settings and explain the required SQL setting on failure."""
+    try:
+        # BaseSettings accepts `_env_file` at runtime although mypy omits the dynamic keyword.
+        return Settings(_env_file=env_file)  # type: ignore[call-arg]
+    except ValidationError as exc:
+        if "sql_server" in str(exc):
+            raise ValueError("SQL_SERVER is required; set it in the environment or .env") from exc
+        raise

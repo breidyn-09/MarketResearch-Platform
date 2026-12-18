@@ -8,17 +8,25 @@ version = "0.1.0"
 description = "Adaptive EURUSD market research and analysis system"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
-dependencies = []
+dependencies = [
+    "pydantic>=2.7,<3",
+    "pydantic-settings>=2.2,<3",
+    "PyYAML>=6,<7",
+]
 
 [project.optional-dependencies]
 dev = [
     "mypy>=1.0",
     "pytest>=8.0",
     "ruff>=0.12",
+    "types-PyYAML>=6.0",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+marketresearch = ["config/*.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
