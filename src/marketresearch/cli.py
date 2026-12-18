@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 import pyodbc
 
@@ -12,6 +13,18 @@ from marketresearch.config.settings import load_settings
 from marketresearch.db.connection import DatabaseConnectionError
 from marketresearch.db.migrate import migrate_database
 from marketresearch.db.seed import seed_database
+from marketresearch.ingest.market import ingest_market_database
+
+
+def _parse_aware_datetime(value: str) -> datetime:
+    """Parse an ISO 8601 timestamp with an explicit timezone offset."""
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("use an ISO 8601 timestamp with a timezone") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise argparse.ArgumentTypeError("timestamp must include a timezone, such as +00:00")
+    return parsed.astimezone(UTC)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,6 +41,11 @@ def build_parser() -> argparse.ArgumentParser:
     subcommands = parser.add_subparsers(dest="command")
     subcommands.add_parser("migrate", help="create the database and apply SQL migrations")
     subcommands.add_parser("seed", help="insert the initial EURUSD asset and data sources")
+    market_ingest = subcommands.add_parser(
+        "ingest-market", help="ingest closed EURUSD bars from an MT5 demo terminal"
+    )
+    market_ingest.add_argument("--start", required=True, type=_parse_aware_datetime)
+    market_ingest.add_argument("--end", required=True, type=_parse_aware_datetime)
     return parser
 
 
@@ -40,7 +58,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             migrate_database(load_settings())
         except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
             parser.exit(1, f"{parser.prog}: migration failed: {exc}\n")
-        print("Database migrations 001, 001a, and 001b applied (or already up to date).")
+        print(
+            "Database migrations 001, 001a, 001b, and 001c applied "
+            "(or already up to date)."
+        )
         return 0
     if args.command == "seed":
         try:
@@ -48,6 +69,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
             parser.exit(1, f"{parser.prog}: seed failed: {exc}\n")
         print("EURUSD and initial source records are present.")
+        return 0
+    if args.command == "ingest-market":
+        try:
+            summary = ingest_market_database(load_settings(), args.start, args.end)
+        except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
+            parser.exit(1, f"{parser.prog}: market ingestion failed: {exc}\n")
+        print(
+            "MT5 market ingestion complete: "
+            f"inserted={summary.bars_inserted}, duplicates={summary.duplicates}, "
+            f"open_skipped={summary.open_bars_skipped}"
+        )
+        for result in summary.timeframes:
+            print(
+                f"{result.timeframe}: inserted={result.bars_inserted}, "
+                f"duplicates={result.duplicates}, open_skipped={result.open_bars_skipped}"
+            )
         return 0
 
     parser.print_help()

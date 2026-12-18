@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import yaml
 from pydantic import (
@@ -39,6 +40,7 @@ class Settings(BaseSettings):
     fred_api_key: SecretStr | None = None
     bls_api_key: SecretStr | None = None
     mt5_path: str | None = None
+    mt5_broker_time_zone: str | None = None
     llm_backend: str = "ollama"
     ollama_model: str | None = None
 
@@ -49,6 +51,18 @@ class Settings(BaseSettings):
         if not value.strip():
             raise ValueError("must not be blank")
         return value.strip()
+
+    @field_validator("mt5_broker_time_zone")
+    @classmethod
+    def validate_mt5_time_zone(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        zone_name = value.strip()
+        try:
+            ZoneInfo(zone_name)
+        except (ValueError, ZoneInfoNotFoundError) as exc:
+            raise ValueError("MT5_BROKER_TIME_ZONE must be a valid IANA timezone") from exc
+        return zone_name
 
     @model_validator(mode="after")
     def require_sql_credentials_for_sql_auth(self) -> Settings:

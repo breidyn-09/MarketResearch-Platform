@@ -44,7 +44,7 @@ This runs a read-only `SELECT 1` using the real local SQL Server connection.
 python -m marketresearch --version
 ```
 
-The CLI currently supports the `migrate` command. Source ingestion and analysis commands will be added in later implementation tasks.
+The CLI supports `migrate`, `seed`, and `ingest-market`. The ingestion command requires the optional MT5 package and a terminal already connected to a demo account.
 
 ## Data contracts
 
@@ -67,7 +67,7 @@ Run the synthetic contract tests with `python -m pytest -q tests/unit/test_synth
 
 ## Apply the core database schema
 
-The migrations create the `MarketResearch` database if needed, apply the 22-table core schema, and record when event-source, entity, and asset links became known. The original migration checks that every inventoried legacy table is empty and that no unexpected user tables exist before replacing them. Migration `001a` timestamps existing event links at migration time because their earlier availability cannot be recovered. Migration `001b` adds a JSON snapshot that preserves each new `AgentResult` exactly alongside its indexed SQL fields. Re-running the command is safe after all migrations have been recorded.
+The migrations create the `MarketResearch` database if needed, apply the 22-table core schema, and record when event-source, entity, and asset links became known. The original migration checks that every inventoried legacy table is empty and that no unexpected user tables exist before replacing them. Migration `001a` timestamps existing event links at migration time because their earlier availability cannot be recovered. Migration `001b` adds a JSON snapshot that preserves each new `AgentResult` exactly alongside its indexed SQL fields. Migration `001c` adds the IANA broker timezone and UTC offset used for each new market bar. Old bars retain `NULL` because their original broker clock cannot be reconstructed. Re-running the command is safe after all migrations have been recorded.
 
 Run this from PowerShell:
 
@@ -130,4 +130,25 @@ All source-client tests use a synthetic transport and `.invalid` URLs; they do n
 
 ```powershell
 & '.\.venv\Scripts\python.exe' -m pytest -q tests\unit\test_synthetic_http_sources.py
+```
+
+## T10 MT5 market ingestion
+
+The `MetaTrader5` package is an optional Windows-only extra. Install it in the project environment with `python -m pip install -e ".[mt5]"`. Set `MT5_PATH` if the terminal is installed outside its normal location. Before ingestion, identify the broker's IANA timezone from a connected demo session and compare the terminal's chart labels against the UTC timestamps returned by the Python API. Set that verified value in `MT5_BROKER_TIME_ZONE`; the application deliberately does not guess it.
+
+The official MT5 Python reference says `copy_rates_range` takes UTC datetimes and returns bar times in UTC. The adapter therefore interprets the returned Unix timestamp directly as UTC. The ingestion layer separately stores the broker chart timezone and its per-bar UTC offset, including DST changes. See [`docs/mt5_clock_check.md`](docs/mt5_clock_check.md) for the current terminal check and the comparison steps.
+
+After configuring a verified timezone, a range can be ingested with the read-only demo connector:
+
+```powershell
+$env:MT5_BROKER_TIME_ZONE = '<verified IANA timezone>'
+& '.\.venv\Scripts\python.exe' -m marketresearch ingest-market `
+  --start '2026-12-17T00:00:00+00:00' `
+  --end '2026-12-18T18:00:00+00:00'
+```
+
+The command covers M5, M15, H1, H4, and D1, skips bars that have not closed by the current UTC cutoff, records close time as `KnownTimeUtc`, and relies on the SQL natural key to suppress replay duplicates. Synthetic tests cover UTC normalization, DST day lengths, open-bar filtering, replay behavior, demo-account checks, and connection failures without using real market data:
+
+```powershell
+& '.\.venv\Scripts\python.exe' -m pytest -q tests\unit\test_synthetic_mt5_market_ingest.py
 ```

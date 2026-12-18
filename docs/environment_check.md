@@ -20,13 +20,13 @@ T00 quedó verificada con los datos que el usuario comprobó desde PowerShell. P
 | Protocolos SQL | Registro: Shared Memory habilitado, TCP/IP deshabilitado, Named Pipes deshabilitado; SQL Browser está configurado en inicio manual. | Configuración leída; no se modificó |
 | Conexión y base | El resultado de `sqlcmd` ejecutado por el usuario confirma `ServerName=bre\SQLSERVER2026`, `ProductVersion=16.0.1230.4`, `Developer Edition (64-bit)`, `IntegratedOnly=0` y `MarketResearchDbId=9`. La conexión con `-E` funcionó. La prueba PyODBC desde el PowerShell del usuario ejecutó `SELECT 1` correctamente (`1 passed in 0.71s`). | Conexión Windows confirmada; modo mixto confirmado; la base existe; T03 verificada. |
 | Driver ODBC | El registro de 64 bits lista `ODBC Driver 17 for SQL Server` y `SQL Server`; no lista el Driver 18. `sqlcmd.exe` está instalado y usa Microsoft ODBC Driver 17. La consulta PowerShell por CIM no pudo acceder al recurso, por eso se contrastó el registro. | Driver 17 disponible; Driver 18 ausente |
-| MetaTrader 5 | Existe `C:\Program Files\MetaTrader 5\terminal64.exe`, versión de archivo/producto `5.0.0.6140`. No había proceso del terminal en ejecución. | Instalación verificada; sesión demo no comprobada |
-| Paquetes Python 3.12 | En el Python global 3.12.10 no estaban instalados `MetaTrader5`, `pyodbc`, `pytest`, `ruff` ni `mypy`. El entorno `.venv` del proyecto sí tiene `pyodbc`, `pytest`, `ruff` y `mypy`; MetaTrader5 queda pendiente para la fase de ingesta. | Entorno virtual listo para infraestructura; MT5 pendiente. |
+| MetaTrader 5 | Existe `C:\Program Files\MetaTrader 5\terminal64.exe`, versión de archivo/producto `5.0.0.6140`. Durante T10 se abrió el terminal: mostraba MetaQuotes-Demo y EURUSD H1, pero el Journal indicó `authorization failed (Old version)` y el estado de conexión era 0/0 Kb. | Terminal instalado; sesión/feed no operativo hasta actualizar y autorizar el terminal |
+| Paquetes Python 3.12 | En el Python global 3.12.10 no estaban instalados `MetaTrader5`, `pyodbc`, `pytest`, `ruff` ni `mypy`. El entorno `.venv` del proyecto tiene `pyodbc`, `pytest`, `ruff`, `mypy` y la base de datos `tzdata`; MetaTrader5 se declara como extra opcional de Windows. | Entorno virtual listo; conector MT5 requiere instalar el extra y disponer de una sesión demo con feed |
 
 ## Bloqueos y continuación
 
 1. Opcionalmente, reparar o registrar Python 3.12.10 para que `py -3.12` lo detecte. El entorno virtual del proyecto funciona.
-2. Confirmar si MetaTrader 5 tiene una cuenta demo activa cuando se necesite esa verificación. No se comprobó ninguna sesión ni cuenta.
+2. Actualizar MetaTrader 5 y conectar una cuenta demo operativa antes de la comparación manual de barras. La sesión visible era MetaQuotes-Demo, pero el feed rechazó la autorización por versión antigua.
 3. Configurar una clave de FRED cuando se implemente su ingesta. El registro de FRED permanece inactivo mientras falte la clave.
 
 T00 y T03 están completadas. T01 y T02 también pasaron sus pruebas.

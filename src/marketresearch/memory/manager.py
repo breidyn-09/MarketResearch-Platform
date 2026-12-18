@@ -76,7 +76,7 @@ class MemoryManager:
         connection: pyodbc.Connection,
         *,
         config: AppConfig | None = None,
-        schema_version: str = "001b",
+        schema_version: str = "001c",
         code_version: str | None = None,
     ) -> None:
         self.connection = connection

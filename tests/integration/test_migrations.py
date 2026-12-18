@@ -43,7 +43,7 @@ EXPECTED_CONSTRAINT_COUNTS = {
     "Assets": (0, 0),
     "ConfigSnapshots": (0, 1),
     "AnalysisRuns": (2, 2),
-    "MarketData": (2, 2),
+    "MarketData": (2, 3),
     "EconomicSeries": (1, 0),
     "EconomicObservations": (1, 1),
     "EconomicReleases": (2, 2),
@@ -95,6 +95,8 @@ def test_core_migration_is_repeatable_and_has_constraints() -> None:
         provenance_migration_count = cursor.fetchone()[0]
         cursor.execute("SELECT COUNT(*) FROM dbo.SchemaMigrations WHERE Version = '001b'")
         result_json_migration_count = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM dbo.SchemaMigrations WHERE Version = '001c'")
+        market_clock_migration_count = cursor.fetchone()[0]
         cursor.execute(
             """
             SELECT TABLE_NAME, COLUMN_NAME
@@ -113,6 +115,12 @@ def test_core_migration_is_repeatable_and_has_constraints() -> None:
             """
         )
         result_json_column = {row[0] for row in cursor.fetchall()}
+        cursor.execute(
+            """SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+               WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = 'MarketData'
+                 AND COLUMN_NAME IN ('BrokerTimeZone', 'BrokerUtcOffsetMinutes')"""
+        )
+        market_clock_columns = {row[0] for row in cursor.fetchall()}
 
     assert EXPECTED_TABLES <= tables
     assert EXPECTED_TABLES == set(EXPECTED_CONSTRAINT_COUNTS)
@@ -122,9 +130,11 @@ def test_core_migration_is_repeatable_and_has_constraints() -> None:
     assert migration_record_count == 1
     assert provenance_migration_count == 1
     assert result_json_migration_count == 1
+    assert market_clock_migration_count == 1
     assert provenance_columns == {
         ("EventSources", "KnownTimeUtc"),
         ("EventEntities", "KnownTimeUtc"),
         ("EventAssets", "KnownTimeUtc"),
     }
     assert result_json_column == {"ResultJson"}
+    assert market_clock_columns == {"BrokerTimeZone", "BrokerUtcOffsetMinutes"}

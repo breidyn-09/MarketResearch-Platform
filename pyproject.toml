@@ -12,6 +12,7 @@ dependencies = [
     "pydantic>=2.7,<3",
     "pydantic-settings>=2.2,<3",
     "pyodbc>=5.2,<6",
+    "tzdata>=2024.1",
     "PyYAML>=6,<7",
 ]
 
@@ -22,6 +23,7 @@ dev = [
     "ruff>=0.12",
     "types-PyYAML>=6.0",
 ]
+mt5 = ["MetaTrader5>=5.0.0; platform_system == 'Windows'"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

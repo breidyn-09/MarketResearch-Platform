@@ -51,12 +51,16 @@ class MarketBarInput(ContractModel):
     tick_volume: NonNegativeInt | None = None
     real_volume: NonNegativeInt | None = None
     spread_points: NonNegativeInt | None = None
+    broker_time_zone: Text | None = None
+    broker_utc_offset_minutes: Annotated[int, Field(ge=-840, le=840)] | None = None
     is_closed_bar: bool = True
     known_time_utc: UtcDatetime
     source_id: PositiveId
 
     @model_validator(mode="after")
     def check_bar(self) -> MarketBarInput:
+        if (self.broker_time_zone is None) != (self.broker_utc_offset_minutes is None):
+            raise ValueError("broker time zone and UTC offset must both be set or both be empty")
         if (
             not self.low_price
             <= min(self.open_price, self.close_price)

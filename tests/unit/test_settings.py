@@ -49,6 +49,21 @@ def test_blank_env_placeholders_are_ignored(monkeypatch: pytest.MonkeyPatch) -> 
         Settings(_env_file=None)
 
 
+def test_settings_validate_mt5_broker_iana_timezone() -> None:
+    settings = Settings(
+        _env_file=None,
+        sql_server="localhost",
+        mt5_broker_time_zone="Europe/Helsinki",
+    )
+
+    assert settings.mt5_broker_time_zone == "Europe/Helsinki"
+
+
+def test_settings_reject_invalid_mt5_broker_timezone() -> None:
+    with pytest.raises(ValidationError, match="valid IANA timezone"):
+        Settings(_env_file=None, sql_server="localhost", mt5_broker_time_zone="Not/AZone")
+
+
 def test_default_config_hash_is_stable_for_reordered_keys() -> None:
     config = load_app_config()
     reversed_payload: Mapping[str, object] = dict(reversed(list(config.model_dump().items())))
