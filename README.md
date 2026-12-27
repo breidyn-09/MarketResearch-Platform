@@ -51,8 +51,6 @@ The migration and seed commands write to the configured `MarketResearch` databas
 
 See [data sources](docs/data_sources.md), [environment checks](docs/environment_check.md) and [MT5 clock checks](docs/mt5_clock_check.md) for source details and documented checks. Historical data availability and broker-specific timestamps are important limitations when interpreting results.
 
-I used ChatGPT for study and debugging guidance and OpenAI Codex for assistance with implementation and tests during later development. The system remains a work in progress.
-
 <details>
 <summary>Technical reference and integration checks</summary>
 
