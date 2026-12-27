@@ -1,50 +1,60 @@
 # MarketResearch
 
-Python system for auditable, multi-dimensional EURUSD research. The implementation follows the staged plan in the technical brief and does not send trades.
+MarketResearch is a Python project for investigating EURUSD market behavior. Its goal is to combine price history, economic releases and news evidence to study when signals are useful, where they disagree, and how much uncertainty remains.
 
-## Environment
+## Project status
 
-- Windows
-- Python 3.11 or 3.12
-- SQL Server with the Microsoft ODBC Driver 17 or 18
+This published revision provides the data foundation: MT5 bar ingestion, US and European economic data ingestion, SQL Server storage, and time-qualified repositories. The broader multi-agent analysis and evaluation workflow is being developed in later revisions.
 
-Python 3.12.10 is installed on the development machine. The environment check is recorded in [`docs/environment_check.md`](docs/environment_check.md).
+The project began as an experimental trading bot. As I worked on it, I became more interested in understanding why signals fail and how to evaluate evidence across changing market conditions.
 
-## Set up a development environment
+## What is implemented here
 
-From this directory, create and activate a virtual environment, then install the package and development tools:
+- **Market data** — import closed EURUSD bars from a connected MetaTrader 5 demo terminal.
+- **Economic data** — ingest US series and their historical vintages from FRED/ALFRED, plus euro-area rates and inflation data.
+- **Time-aware storage** — retain timestamps and source links in SQL Server so historical queries can respect what was known at a cutoff.
+- **Validation** — unit, integration and temporal-leakage tests cover the data contracts and storage behavior. Live integration tests require local services.
+
+## Explore the code
+
+| Area | Location |
+| --- | --- |
+| CLI | [`src/marketresearch/cli.py`](src/marketresearch/cli.py) |
+| Data ingestion | [`src/marketresearch/ingest/`](src/marketresearch/ingest/) |
+| Database and migrations | [`src/marketresearch/db/`](src/marketresearch/db/) and [`sql/`](sql/) |
+| Typed data contracts | [`src/marketresearch/schemas/`](src/marketresearch/schemas/) |
+| Tests | [`tests/`](tests/) |
+
+## Run locally
+
+Requirements include Windows, Python 3.11 or 3.12, SQL Server and Microsoft ODBC Driver 17 or 18. From the repository root in PowerShell
 
 ```powershell
-& 'C:\Users\Lenovo\AppData\Local\Programs\Python\Python312\python.exe' -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
+Copy-Item .env.example .env
+python -m marketresearch --help
 ```
 
-Copy `.env.example` to `.env` and fill in local settings when they are needed. Keep `.env` out of version control.
-
-`SQL_SERVER` is required when loading runtime settings. `SQL_AUTH` accepts `windows` or `sql`; SQL authentication also requires `SQL_USER` and `SQL_PASSWORD`. The application behavior defaults live in `src/marketresearch/config/default.yaml`. They are validated and serialized as canonical JSON so the same configuration produces the same SHA-256 hash. Credentials and API keys are not part of that hash.
-
-The local `.env` is configured for the verified instance `.\SQLSERVER2026` with Windows Authentication and the `MarketResearch` database.
-
-## Verify the SQL connection
-
-From PowerShell:
+Set the SQL connection values in your local `.env` before using database commands. FRED ingestion needs a FRED API key. MT5 ingestion additionally requires the `.[mt5]` extra, a connected demo terminal and the broker's verified timezone.
 
 ```powershell
-Set-Location 'C:\Users\Lenovo\Documents\Codex\2026-12-17\hol\MarketResearch'
-$env:MARKETRESEARCH_RUN_INTEGRATION = '1'
-& '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_db_connection.py
+python -m marketresearch migrate
+python -m marketresearch seed
+python -m pytest -q tests/unit tests/leakage
 ```
 
-This runs a read-only `SELECT 1` using the real local SQL Server connection.
+The migration and seed commands write to the configured `MarketResearch` database. Integration tests are opt-in; see the project documentation for their environment flags.
 
-## Current command
+## Development notes
 
-```powershell
-python -m marketresearch --version
-```
+See [data sources](docs/data_sources.md), [environment checks](docs/environment_check.md) and [MT5 clock checks](docs/mt5_clock_check.md) for source details and documented checks. Historical data availability and broker-specific timestamps are important limitations when interpreting results.
 
-The CLI supports `migrate`, `seed`, and `ingest-market`. The ingestion command requires the optional MT5 package and a terminal already connected to a demo account.
+I used ChatGPT for study and debugging guidance and OpenAI Codex for assistance with implementation and tests during later development. The system remains a work in progress.
+
+<details>
+<summary>Technical reference and integration checks</summary>
 
 ## Data contracts
 
@@ -72,7 +82,6 @@ The migrations create the `MarketResearch` database if needed, apply the 22-tabl
 Run this from PowerShell:
 
 ```powershell
-Set-Location 'C:\Users\Lenovo\Documents\Codex\2026-12-17\hol\MarketResearch'
 & '.\.venv\Scripts\python.exe' -m marketresearch migrate
 ```
 
@@ -176,3 +185,5 @@ After `seed`, fetch the three ECB key interest rates and Eurostat euro area HICP
 The command needs no API keys. The ECB rate series use their effective date at end of UTC day. Eurostat does not provide vintages for these observations, so the imported history is marked available at retrieval time; unchanged rows are skipped on replay. To verify the live public API responses, set `$env:MARKETRESEARCH_RUN_EUROPE_INTEGRATION = '1'` and run `& '.\.venv\Scripts\python.exe' -m pytest -q tests\integration\test_european_economic_sources.py`. See [`docs/data_sources.md`](docs/data_sources.md) for the series codes, flags, and historical cutoff limitation.
 
 Live verification on 2026-12-18 inserted 27,923 observations into SQL Server (three ECB rates and 312 Eurostat HICP months). Replaying the download inserted zero rows. The opt-in live test passed (`1 passed`); the full local suite reported `120 passed, 6 skipped`, Ruff and mypy passed. See [`docs/environment_check.md`](docs/environment_check.md) for per-series counts and period ranges.
+
+</details>
