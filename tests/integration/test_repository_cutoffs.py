@@ -31,6 +31,7 @@ from marketresearch.db.repositories.records import (
     EconomicSeriesInput,
     EntityInput,
     EventAssetLink,
+    EventClaimInput,
     EventEntityLink,
     EventInput,
     EventSourceInput,
@@ -74,6 +75,11 @@ def synthetic_database() -> Iterator[tuple[pyodbc.Connection, int, int, str]]:
             )
             source_row = cursor.fetchone()
             assert asset_row is not None and source_row is not None
+            cursor.execute(
+                "UPDATE dbo.Sources SET CreatedAtUtc = ? WHERE SourceId = ?",
+                (T0 - timedelta(days=1)).replace(tzinfo=None),
+                int(source_row[0]),
+            )
         finally:
             cursor.close()
         yield connection, int(asset_row[0]), int(source_row[0]), symbol
@@ -170,11 +176,87 @@ def test_synthetic_records_never_cross_their_knowledge_cutoff(
                 url=url,
                 url_hash=synthetic_hash(url),
                 published_time_utc=T1,
+                origin_url=url,
+                origin_method="EXPLICIT_ORIGINAL_URL",
+                independence_group=f"origin:{synthetic_hash(url)}",
                 known_time_utc=T1,
             )
         )
         is not None
     )
+    event_source = events.get_source_by_url_hash(
+        event_id,
+        synthetic_hash(url),
+        as_of=T1,
+    )
+    assert event_source is not None
+    claim_id = events.add_claim(
+        EventClaimInput(
+            event_source_id=event_source.event_source_id,
+            claim_text="Synthetic CPI for 2025-01 was 3.1%.",
+            claim_hash=synthetic_hash("synthetic cpi 2025-01 3.1"),
+            attribution_role="PUBLISHER_REPORT",
+            structured_subject="Synthetic CPI",
+            structured_period="2025-01",
+            structured_value="3.1%",
+            structured_actor="Synthetic Bureau",
+            structured_action="reported",
+            structured_target="CPI",
+            structured_place="Synthetic City",
+            quantity_text="3.1%",
+            unit_text="%",
+            period_text="2025-01",
+            extraction_confidence=Decimal("0.9300"),
+            extraction_method="VERBATIM_HEADLINE",
+            extractor_version="1.1.0",
+            published_time_utc=T1,
+            available_time_utc=T1,
+            observed_time_utc=T1,
+            extracted_time_utc=T1,
+            known_time_utc=T1,
+        )
+    )
+    assert claim_id is not None
+    assert (
+        events.add_claim(
+            EventClaimInput(
+                event_source_id=event_source.event_source_id,
+                claim_text="Synthetic CPI for 2025-01 was 3.1%.",
+                claim_hash=synthetic_hash("synthetic cpi 2025-01 3.1"),
+                attribution_role="PUBLISHER_REPORT",
+                structured_subject="Synthetic CPI",
+                structured_period="2025-01",
+                structured_value="3.1%",
+                extraction_method="VERBATIM_HEADLINE",
+                extractor_version="1.1.0",
+                published_time_utc=T1,
+                available_time_utc=T1,
+                observed_time_utc=T1,
+                extracted_time_utc=T1,
+                known_time_utc=T1,
+            )
+        )
+        is None
+    )
+    revised_claim_id = events.add_claim(
+        EventClaimInput(
+            event_source_id=event_source.event_source_id,
+            claim_text="Synthetic CPI for 2025-01 was 3.1%.",
+            claim_hash=synthetic_hash("synthetic cpi 2025-01 3.1"),
+            attribution_role="PUBLISHER_REPORT",
+            structured_subject="Synthetic CPI",
+            structured_period="2025-01",
+            structured_value="3.1%",
+            extraction_method="VERBATIM_HEADLINE",
+            extractor_version="1.2.0",
+            published_time_utc=T1,
+            available_time_utc=T1,
+            observed_time_utc=T1,
+            extracted_time_utc=T1,
+            known_time_utc=T1,
+        )
+    )
+    assert revised_claim_id is not None
     entity_id = events.ensure_entity(EntityInput(name=f"Synthetic {symbol}", entity_type="OTHER"))
     assert events.link_entity(
         EventEntityLink(
@@ -188,9 +270,25 @@ def test_synthetic_records_never_cross_their_knowledge_cutoff(
         EventAssetLink(event_id=event_id, asset_id=asset_id, known_time_utc=T1)
     )
     assert events.list_sources(event_id, as_of=T0) == ()
+    assert events.list_claims(event_id, as_of=T0) == ()
     assert events.list_entities(event_id, as_of=T0) == ()
     assert events.list_events(as_of=T0, kind="NEWS", asset_id=asset_id) == ()
     assert len(events.list_sources(event_id, as_of=T1)) == 1
+    claims_at_t1 = events.list_claims(event_id, as_of=T1)
+    assert len(claims_at_t1) == 2
+    claim_row = next(item for item in claims_at_t1 if item.claim_id == claim_id)
+    assert claim_row.source_id == source_id
+    assert claim_row.source_name == f"SYNTHETIC-{symbol}"
+    assert claim_row.source_url == url
+    assert claim_row.original_source_url == url
+    assert claim_row.origin_method == "EXPLICIT_ORIGINAL_URL"
+    assert claim_row.structured_actor == "Synthetic Bureau"
+    assert claim_row.extraction_confidence == Decimal("0.9300")
+    assert events.list_all_claims(as_of=T1) == claims_at_t1
+    assert outputs.get_reference("claim", claim_id, as_of=T0) is None
+    claim_reference = outputs.get_reference("claim", claim_id, as_of=T1)
+    assert claim_reference is not None
+    assert claim_reference.known_time_utc == T1
     assert len(events.list_entities(event_id, as_of=T1)) == 1
     assert len(events.list_events(as_of=T1, kind="NEWS", asset_id=asset_id)) == 1
 
@@ -211,6 +309,17 @@ def test_synthetic_records_never_cross_their_knowledge_cutoff(
     output_id = memory.save_agent_result(run_id, result)
     assert outputs.get_result(output_id, as_of=T0) == result
     assert outputs.get_result(output_id, as_of=T0 - timedelta(milliseconds=1)) is None
+    claim_run_id = memory.create_run(symbol, T1, "BACKTEST")
+    claim_result = AgentResult(
+        agent_name="Verification",
+        agent_version="synthetic-1",
+        status="OK",
+        as_of_utc=T1,
+        data={"claim_ids": [claim_id]},
+        evidence=(claim_reference,),
+    )
+    claim_output_id = memory.save_agent_result(claim_run_id, claim_result)
+    assert outputs.get_result(claim_output_id, as_of=T1) == claim_result
     assert runs.get_run(run_id, as_of=T0 - timedelta(milliseconds=1)) is None
     context = MarketContext(
         asset=symbol,
@@ -277,3 +386,61 @@ def test_synthetic_records_never_cross_their_knowledge_cutoff(
     assert outcomes.add_outcome(outcome) is not None
     assert outcomes.list_outcomes(context_id, as_of=T0) == ()
     assert len(outcomes.list_outcomes(context_id, as_of=T1)) == 1
+
+    # A backtest may register its frozen definition now for a historical bar;
+    # its actual SQL run start must follow the freeze, while market cutoffs stay historical.
+    freeze_time = datetime.now(UTC).replace(microsecond=0) - timedelta(minutes=1)
+    late_definition_id = signals.ensure_definition(
+        SignalDefinitionInput(
+            name=f"SYNTHETIC-LATE-{symbol}",
+            version="1",
+            definition_json='{"synthetic": true, "backtest": true}',
+            frozen_at_utc=freeze_time,
+        )
+    )
+    backtest_run_id = memory.create_run(symbol, T0, "BACKTEST")
+    backtest_context_id = memory.save_market_context(
+        backtest_run_id,
+        MarketContext(
+            asset=symbol,
+            as_of_utc=T0,
+            overall_state="INSUFFICIENT_DATA",
+            uncertainty=1.0,
+            insufficient_information=("Synthetic T26 outcome anchor",),
+        ),
+    )
+    backtest_signal_id = signals.add_signal(
+        SignalInput(
+            run_id=backtest_run_id,
+            signal_def_id=late_definition_id,
+            direction="LONG",
+            signal_time_utc=T0,
+            reference_price=Decimal("1.11"),
+        )
+    )
+    assert backtest_signal_id is not None
+    assert signals.get_signal(backtest_signal_id, as_of=T0) is not None
+    assert (
+        signals.find_signal(
+            late_definition_id,
+            "LONG",
+            T0,
+            as_of=T1,
+        )
+        is not None
+    )
+    assert (
+        outcomes.add_outcome(
+            OutcomeInput(
+                market_context_id=backtest_context_id,
+                signal_id=backtest_signal_id,
+                horizon_minutes=60,
+                evaluation_time_utc=T1,
+                future_price=Decimal("1.12"),
+                return_value=Decimal("100"),
+                outcome_state="CONFIRMED",
+                outcome_json='{"synthetic": true}',
+            )
+        )
+        is not None
+    )

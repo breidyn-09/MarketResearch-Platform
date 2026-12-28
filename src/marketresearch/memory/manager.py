@@ -6,18 +6,20 @@ from datetime import datetime
 from typing import Literal
 
 import pyodbc
-from pydantic import model_validator
+from pydantic import SkipValidation, model_validator
 
 from marketresearch.config.settings import AppConfig, load_app_config
+from marketresearch.db.migrate import CURRENT_SCHEMA_VERSION
 from marketresearch.db.repositories import (
     AgentOutputsRepository,
     ContextsRepository,
+    FinalAnalysesRepository,
     RunsRepository,
 )
 from marketresearch.db.repositories.records import AnalysisRun, RunInput
 from marketresearch.schemas.agents import AgentResult
 from marketresearch.schemas.common import ContractModel, PositiveId
-from marketresearch.schemas.context import MarketContext
+from marketresearch.schemas.context import FinalAnalysis, MarketContext
 
 
 class AgentOutputSnapshot(ContractModel):
@@ -33,6 +35,7 @@ class AnalysisCycle(ContractModel):
     run: AnalysisRun
     agent_outputs: tuple[AgentOutputSnapshot, ...]
     market_context: MarketContext | None
+    final_analysis: SkipValidation[FinalAnalysis] | None = None
 
     @model_validator(mode="after")
     def check_cycle(self) -> AnalysisCycle:
@@ -45,6 +48,8 @@ class AnalysisCycle(ContractModel):
                 raise ValueError("agent result cutoff differs from its run")
         context = self.market_context
         if context is None:
+            if self.final_analysis is not None:
+                raise ValueError("final analysis requires a market context")
             return self
         if context.asset != self.run.asset or context.as_of_utc != self.run.as_of_utc:
             raise ValueError("market context asset or cutoff differs from its run")
@@ -61,6 +66,11 @@ class AnalysisCycle(ContractModel):
                 or result.evidence != summary.evidence
             ):
                 raise ValueError("market context summary does not match its saved output")
+        if (
+            self.final_analysis is not None
+            and self.final_analysis.market_context_id != context.market_context_id
+        ):
+            raise ValueError("final analysis does not match the saved market context")
         return self
 
 
@@ -76,7 +86,7 @@ class MemoryManager:
         connection: pyodbc.Connection,
         *,
         config: AppConfig | None = None,
-        schema_version: str = "001c",
+        schema_version: str = CURRENT_SCHEMA_VERSION,
         code_version: str | None = None,
     ) -> None:
         self.connection = connection
@@ -86,6 +96,7 @@ class MemoryManager:
         self.runs = RunsRepository(connection)
         self.outputs = AgentOutputsRepository(connection)
         self.contexts = ContextsRepository(connection)
+        self.final_analyses = FinalAnalysesRepository(connection)
 
     def create_run(
         self,
@@ -123,6 +134,14 @@ class MemoryManager:
         """Persist a context and its referenced agent-output inputs."""
         return self.contexts.add_context(run_id, context)
 
+    def save_final_analysis(
+        self, market_context_id: int, analysis: FinalAnalysis, *, as_of: datetime
+    ) -> int:
+        """Save the display-ready summary for a persisted market context."""
+        return self.final_analyses.add_analysis(
+            market_context_id, analysis, as_of=as_of
+        )
+
     def finish_run(
         self,
         run_id: int,
@@ -144,4 +163,36 @@ class MemoryManager:
             for output_id, result in self.outputs.list_results_for_run(run_id, as_of=as_of)
         )
         context = self.contexts.get_context_for_run(run_id, as_of=as_of)
-        return AnalysisCycle(run=run, agent_outputs=outputs, market_context=context)
+        final_analysis: FinalAnalysis | None = None
+        analyst_output = next(
+            (
+                item.result
+                for item in outputs
+                if item.result.agent_name.casefold() == "analyst"
+            ),
+            None,
+        )
+        raw_analysis = analyst_output.data.get("analysis") if analyst_output else None
+        if isinstance(raw_analysis, dict) and context is not None:
+            final_analysis = FinalAnalysis.model_validate(
+                raw_analysis, context={"market_context": context}
+            )
+            if context.market_context_id is None:
+                raise ValueError("reconstructed market context has no database ID")
+            saved = self.final_analyses.get_for_context(
+                context.market_context_id, as_of=as_of
+            )
+            if (
+                saved is None
+                or saved.analysis_text != final_analysis.text
+                or saved.state != final_analysis.state
+                or saved.model_name != final_analysis.model_name
+                or saved.prompt_version != final_analysis.prompt_version
+            ):
+                raise ValueError("persisted final-analysis summary differs from its output")
+        return AnalysisCycle(
+            run=run,
+            agent_outputs=outputs,
+            market_context=context,
+            final_analysis=final_analysis,
+        )

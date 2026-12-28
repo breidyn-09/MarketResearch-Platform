@@ -7,6 +7,8 @@ from pathlib import Path
 from marketresearch.config.settings import Settings
 from marketresearch.db.connection import open_connection, transaction
 
+CURRENT_SCHEMA_VERSION = "001g"
+
 
 def _sql_directory() -> Path:
     """Return the repository SQL directory for an editable development install."""
@@ -43,3 +45,7 @@ def migrate_database(settings: Settings) -> None:
         cursor.execute(_read_script("001a_event_provenance.sql"))
         cursor.execute(_read_script("001b_agent_result_json.sql"))
         cursor.execute(_read_script("001c_market_broker_clock.sql"))
+        cursor.execute(_read_script("001d_agent_evidence_role.sql"))
+        cursor.execute(_read_script("001e_market_point_size.sql"))
+        cursor.execute(_read_script("001f_event_claims.sql"))
+        cursor.execute(_read_script("001g_claim_structure_and_origin.sql"))

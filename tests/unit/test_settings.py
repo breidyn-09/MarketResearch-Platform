@@ -90,3 +90,5 @@ def test_default_config_has_frozen_baseline_parameters() -> None:
     assert config.evaluation.target_atr == 1.5
     assert config.evaluation.stop_atr == 1.0
     assert config.evaluation.max_hold_bars_h1 == 24
+    assert config.verification.news_max_age_hours == 168
+    assert config.verification.geopolitical_max_age_hours == 720

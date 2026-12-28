@@ -15,7 +15,9 @@ from marketresearch.db.migrate import migrate_database
 from marketresearch.db.seed import seed_database
 from marketresearch.ingest.economic_europe import ingest_europe_database
 from marketresearch.ingest.economic_fred import ingest_fred_database
+from marketresearch.ingest.events import ingest_events_database
 from marketresearch.ingest.market import ingest_market_database
+from marketresearch.orchestrator.service import run_database_cycle
 
 
 def _parse_aware_datetime(value: str) -> datetime:
@@ -52,6 +54,15 @@ def build_parser() -> argparse.ArgumentParser:
     subcommands.add_parser(
         "ingest-europe", help="ingest euro area policy rates and HICP inflation"
     )
+    subcommands.add_parser(
+        "ingest-events", help="discover recent GDELT and official RSS news"
+    )
+    run = subcommands.add_parser(
+        "run", help="load SQL snapshots, run all research agents, and save the explanation"
+    )
+    run.add_argument("--asset", required=True)
+    run.add_argument("--as-of", required=True, type=_parse_aware_datetime)
+    run.add_argument("--mode", choices=("LIVE", "BACKTEST"), default="BACKTEST")
     return parser
 
 
@@ -130,6 +141,51 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"missing_values_skipped={europe_result.missing_values_skipped}"
             )
         return 0
+    if args.command == "ingest-events":
+        try:
+            event_summary = ingest_events_database(load_settings())
+        except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
+            parser.exit(1, f"{parser.prog}: event ingestion failed: {exc}\n")
+        print(
+            "News ingestion complete: "
+            f"inserted={event_summary.events_inserted}, "
+            f"duplicate_events={event_summary.duplicate_events}, "
+            f"sources_added={event_summary.sources_inserted}, "
+            f"duplicate_sources={event_summary.duplicate_sources}, "
+            f"entity_links_added={event_summary.entity_links_inserted}, "
+            f"failed_streams={event_summary.failed_streams}"
+        )
+        for stream in event_summary.streams:
+            suffix = f" error={stream.error}" if stream.error else ""
+            if stream.truncated:
+                suffix += " truncated_at_limit=true"
+            print(f"{stream.source_name}: received={stream.articles_received}{suffix}")
+        return 2 if event_summary.failed_streams else 0
+    if args.command == "run":
+        try:
+            report = run_database_cycle(
+                load_settings(),
+                asset=args.asset,
+                as_of=args.as_of,
+                mode=args.mode,
+            )
+        except (DatabaseConnectionError, ValueError, RuntimeError, pyodbc.Error) as exc:
+            parser.exit(1, f"{parser.prog}: analysis run failed: {exc}\n")
+        cycle = report.cycle
+        state = (
+            cycle.market_context.overall_state
+            if cycle.market_context is not None
+            else "UNAVAILABLE"
+        )
+        print(
+            f"Analysis run reconstructed: run_id={report.run_id}, mode={report.mode}, "
+            f"status={cycle.run.status}, state={state}"
+        )
+        if cycle.final_analysis is not None:
+            print(cycle.final_analysis.text)
+        else:
+            print("FinalAnalysis is unavailable; inspect the saved partial agent results.")
+        return 2 if cycle.run.status == "FAILED" else 0
 
     parser.print_help()
     return 0

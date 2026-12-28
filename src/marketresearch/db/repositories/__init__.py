@@ -5,6 +5,7 @@ from marketresearch.db.repositories.base import RepositoryIntegrityError, utc_mi
 from marketresearch.db.repositories.contexts import ContextsRepository
 from marketresearch.db.repositories.economic import EconomicRepository
 from marketresearch.db.repositories.events import EventsRepository
+from marketresearch.db.repositories.final_analyses import FinalAnalysesRepository
 from marketresearch.db.repositories.market import MarketDataRepository
 from marketresearch.db.repositories.outcomes import OutcomesRepository
 from marketresearch.db.repositories.runs import RunsRepository
@@ -15,6 +16,7 @@ __all__ = [
     "ContextsRepository",
     "EconomicRepository",
     "EventsRepository",
+    "FinalAnalysesRepository",
     "MarketDataRepository",
     "OutcomesRepository",
     "RepositoryIntegrityError",

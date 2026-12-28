@@ -44,6 +44,19 @@ class _ContextId(ContractModel):
 
 
 class ContextsRepository(Repository):
+    def get_context_id_for_run(self, run_id: int, *, as_of: datetime) -> int | None:
+        """Return the persisted context identity visible for a run at the cutoff."""
+        row = self._one(
+            _ContextId,
+            """SELECT c.MarketContextId AS context_id FROM dbo.MarketContexts AS c
+               JOIN dbo.AnalysisRuns AS r ON r.RunId = c.RunId
+               WHERE c.RunId = ? AND c.ContextTimeUtc <= ? AND r.AsOfUtc <= ?""",
+            run_id,
+            sql_cutoff(as_of),
+            sql_cutoff(as_of),
+        )
+        return None if row is None else row.context_id
+
     def get_context_for_run(self, run_id: int, *, as_of: datetime) -> MarketContext | None:
         """Load the saved context for a run if it was available by the cutoff."""
         row = self._one(

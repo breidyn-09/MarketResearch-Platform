@@ -82,14 +82,36 @@ class StrictConfigModel(BaseModel):
 
 
 class TechnicalConfig(StrictConfigModel):
-    ema_fast_period: int = Field(gt=0)
-    ema_slow_period: int = Field(gt=0)
-    donchian_period: int = Field(gt=0)
+    ema_fast_period: int = Field(default=20, gt=0)
+    ema_slow_period: int = Field(default=50, gt=0)
+    donchian_period: int = Field(default=20, gt=0)
+    rsi_period: int = Field(default=14, gt=0)
+    atr_period: int = Field(default=14, gt=0)
+    atr_percentile_window: int = Field(default=100, gt=0)
+    efficiency_ratio_period: int = Field(default=20, gt=0)
+    momentum_period: int = Field(default=12, gt=0)
+    fractal_radius: int = Field(default=2, ge=1, le=10)
+    lookback_bars: int = Field(default=500, gt=0, le=5_000)
+
+    @model_validator(mode="after")
+    def check_period_order(self) -> TechnicalConfig:
+        if self.ema_fast_period >= self.ema_slow_period:
+            raise ValueError("ema_fast_period must be less than ema_slow_period")
+        return self
 
 
 class StatisticalConfig(StrictConfigModel):
-    neighbors: int | None = Field(default=None, gt=0)
-    minimum_effective_n: int | None = Field(default=None, gt=0)
+    neighbors: int = Field(default=50, gt=0)
+    minimum_effective_n: int = Field(default=30, gt=0)
+    horizon_minutes: int = Field(default=60, gt=0)
+    bootstrap_samples: int = Field(default=1_000, ge=100, le=20_000)
+    random_seed: int = Field(default=42, ge=0)
+
+    @model_validator(mode="after")
+    def check_sample_threshold(self) -> StatisticalConfig:
+        if self.minimum_effective_n > self.neighbors:
+            raise ValueError("minimum_effective_n must not exceed neighbors")
+        return self
 
 
 class EvaluationConfig(StrictConfigModel):
@@ -102,6 +124,24 @@ class EvaluationConfig(StrictConfigModel):
 class DecisionConfig(StrictConfigModel):
     confidence_threshold: float | None = Field(default=None, ge=0, le=1)
     signal_reliability_threshold: float | None = Field(default=None, ge=0, le=1)
+    minimum_action_oos_sample: int = Field(default=30, gt=0)
+
+
+class VerificationConfig(StrictConfigModel):
+    """Versioned validity windows used to label old event reports as outdated."""
+
+    news_max_age_hours: int = Field(default=168, gt=0, le=8_760)
+    geopolitical_max_age_hours: int = Field(default=720, gt=0, le=8_760)
+
+
+class IntegrationConfig(StrictConfigModel):
+    """Versioned state precedence and critical-contradiction thresholds."""
+
+    high_importance_threshold: float = Field(default=0.75, ge=0, le=1)
+    high_confidence_threshold: float = Field(default=0.75, ge=0, le=1)
+    signal_reliability_threshold: float = Field(default=0.55, ge=0, le=1)
+    statistical_directional_threshold: float = Field(default=0.55, gt=0.5, le=1)
+    minimum_statistical_effective_n: int = Field(default=30, gt=0)
 
 
 class AppConfig(StrictConfigModel):
@@ -112,6 +152,8 @@ class AppConfig(StrictConfigModel):
     statistical: StatisticalConfig
     evaluation: EvaluationConfig
     decision: DecisionConfig
+    verification: VerificationConfig
+    integration: IntegrationConfig
 
     @property
     def canonical_json(self) -> str:

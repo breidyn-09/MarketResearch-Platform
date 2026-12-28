@@ -1,16 +1,36 @@
-schema_version: "1"
+schema_version: "2"
 technical:
   ema_fast_period: 20
   ema_slow_period: 50
   donchian_period: 20
+  rsi_period: 14
+  atr_period: 14
+  atr_percentile_window: 100
+  efficiency_ratio_period: 20
+  momentum_period: 12
+  fractal_radius: 2
+  lookback_bars: 500
 statistical:
-  neighbors: null
-  minimum_effective_n: null
+  neighbors: 50
+  minimum_effective_n: 30
+  horizon_minutes: 60
+  bootstrap_samples: 1000
+  random_seed: 42
 evaluation:
   target_atr: 1.5
   stop_atr: 1.0
   max_hold_bars_h1: 24
-  assumed_slippage_pips: null
+  assumed_slippage_pips: 0.2
 decision:
   confidence_threshold: null
   signal_reliability_threshold: null
+  minimum_action_oos_sample: 30
+verification:
+  news_max_age_hours: 168
+  geopolitical_max_age_hours: 720
+integration:
+  high_importance_threshold: 0.75
+  high_confidence_threshold: 0.75
+  signal_reliability_threshold: 0.55
+  statistical_directional_threshold: 0.55
+  minimum_statistical_effective_n: 30

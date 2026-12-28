@@ -12,12 +12,25 @@ from marketresearch.schemas.common import Timeframe
 class MarketDataRepository(Repository):
     def add_bar(self, bar: MarketBarInput) -> int | None:
         """Insert a bar once per asset, timeframe, open time, and source."""
-        return self._insert(
+        inserted = self._insert(
             "MarketData",
             bar,
             "market_data_id",
             ("asset_id", "timeframe", "bar_open_time_utc", "source_id"),
         )
+        if inserted is None and bar.point_size is not None:
+            # Backfill only new broker metadata on replay; historical prices stay immutable.
+            self._execute(
+                """UPDATE dbo.MarketData SET PointSize = ?
+                   WHERE AssetId = ? AND Timeframe = ? AND BarOpenTimeUtc = ?
+                     AND SourceId = ? AND PointSize IS NULL""",
+                bar.point_size,
+                bar.asset_id,
+                bar.timeframe,
+                bar.bar_open_time_utc,
+                bar.source_id,
+            )
+        return inserted
 
     def list_bars(
         self,

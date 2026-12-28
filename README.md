@@ -4,7 +4,7 @@ MarketResearch is a Python project for investigating EURUSD market behavior. Its
 
 ## Project status
 
-This published revision provides the data foundation: MT5 bar ingestion, US and European economic data ingestion, SQL Server storage, and time-qualified repositories. The broader multi-agent analysis and evaluation workflow is being developed in later revisions.
+This revision includes market and economic data ingestion, GDELT and official RSS discovery, SQL Server storage, and a staged multi-agent analysis cycle. The agents produce an evidence-linked market context and explanation. Historical strategy evaluation remains in development.
 
 The project began as an experimental trading bot. As I worked on it, I became more interested in understanding why signals fail and how to evaluate evidence across changing market conditions.
 
@@ -15,6 +15,16 @@ The project began as an experimental trading bot. As I worked on it, I became mo
 - **Time-aware storage** — retain timestamps and source links in SQL Server so historical queries can respect what was known at a cutoff.
 - **Validation** — unit, integration and temporal-leakage tests cover the data contracts and storage behavior. Live integration tests require local services.
 
+## Research cycle
+
+After configuring SQL Server and importing the required data, the CLI can load a time-qualified snapshot and run the research agents.
+
+```powershell
+$cutoff = [DateTimeOffset]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ss'Z'")
+python -m marketresearch run --asset EURUSD --as-of $cutoff --mode LIVE
+```
+
+The cycle combines technical, economic, statistical, news, geopolitical, verification and regime outputs through Integration and Analyst. These outputs can be partial when evidence is missing. This revision does not submit orders.
 ## Explore the code
 
 | Area | Location |

@@ -15,6 +15,7 @@ from marketresearch.db.repositories.records import (
     EconomicObservationInput,
     EconomicRelease,
     EconomicReleaseInput,
+    EconomicSeries,
     EconomicSeriesInput,
 )
 from marketresearch.schemas.common import ContractModel, PositiveId
@@ -25,6 +26,25 @@ class _SeriesId(ContractModel):
 
 
 class EconomicRepository(Repository):
+    def list_series(self, *, as_of: datetime) -> tuple[EconomicSeries, ...]:
+        """Return series whose source and at least one value were known by the cutoff."""
+        cutoff = sql_cutoff(as_of)
+        return self._all(
+            EconomicSeries,
+            f"""SELECT {columns_for(EconomicSeries, "s")}
+                FROM dbo.EconomicSeries AS s
+                JOIN dbo.Sources AS src ON src.SourceId = s.SourceId
+                WHERE src.CreatedAtUtc <= ? AND (
+                    EXISTS (SELECT 1 FROM dbo.EconomicObservations AS o
+                            WHERE o.SeriesId = s.SeriesId AND o.KnownTimeUtc <= ?)
+                    OR EXISTS (SELECT 1 FROM dbo.EconomicReleases AS r
+                               WHERE r.SeriesId = s.SeriesId AND r.KnownTimeUtc <= ?)
+                ) ORDER BY s.Country, s.ProviderSeriesCode, s.SeriesId""",
+            cutoff,
+            cutoff,
+            cutoff,
+        )
+
     def ensure_series(self, series: EconomicSeriesInput) -> int:
         """Create an immutable series identity, or return the existing ID."""
         inserted = self._insert(
@@ -86,6 +106,23 @@ class EconomicRepository(Repository):
             series_id,
             cutoff,
             cutoff,
+        )
+
+    def list_observation_vintages(
+        self,
+        series_id: int,
+        *,
+        as_of: datetime,
+    ) -> tuple[EconomicObservation, ...]:
+        """Return every vintage known by the cutoff for revision analysis."""
+        return self._all(
+            EconomicObservation,
+            f"""SELECT {columns_for(EconomicObservation, "o")}
+                FROM dbo.EconomicObservations AS o
+                WHERE o.SeriesId = ? AND o.KnownTimeUtc <= ?
+                ORDER BY o.ReferencePeriod, o.KnownTimeUtc, o.ObservationId""",
+            series_id,
+            sql_cutoff(as_of),
         )
 
     def list_releases(self, series_id: int, *, as_of: datetime) -> tuple[EconomicRelease, ...]:

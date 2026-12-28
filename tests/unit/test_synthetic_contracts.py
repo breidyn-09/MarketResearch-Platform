@@ -181,6 +181,23 @@ def test_synthetic_models_reject_extra_fields_and_reassignment() -> None:
         evidence.id = 2  # type: ignore[misc]
 
 
+def test_synthetic_evidence_role_fits_database_column_limit() -> None:
+    evidence = EvidenceRef(
+        kind="economic_observation",
+        id=1,
+        known_time_utc=SYNTHETIC_TIME,
+        role="I" * 200,
+    )
+    assert len(evidence.role or "") == 200
+    with pytest.raises(ValidationError, match="at most 200 characters"):
+        EvidenceRef(
+            kind="economic_observation",
+            id=1,
+            known_time_utc=SYNTHETIC_TIME,
+            role="I" * 201,
+        )
+
+
 def test_synthetic_timestamps_require_timezone_and_normalize_utc() -> None:
     offset = timezone(timedelta(hours=-4))
     evidence = EvidenceRef(

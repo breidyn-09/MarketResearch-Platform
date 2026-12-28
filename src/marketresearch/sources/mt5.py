@@ -44,6 +44,8 @@ class MetaTrader5Api(Protocol):
 
     def symbol_select(self, symbol: str, enable: bool = True) -> bool: ...
 
+    def symbol_info(self, symbol: str) -> object | None: ...
+
     def copy_rates_range(
         self,
         symbol: str,
@@ -65,6 +67,7 @@ class Mt5Bar:
     tick_volume: int
     real_volume: int
     spread_points: int
+    point_size: Decimal
 
 
 class MetaTrader5RatesSource:
@@ -119,12 +122,14 @@ class MetaTrader5RatesSource:
             if getattr(account, "trade_mode", None) != api.ACCOUNT_TRADE_MODE_DEMO:
                 raise Mt5SourceError("MT5 terminal must be logged into a demo account")
             broker_symbol = self._select_symbol(api, symbol)
-            raw_rates = api.copy_rates_range(
-                broker_symbol, timeframe_value, start, end
-            )
+            symbol_info = api.symbol_info(broker_symbol)
+            if symbol_info is None:
+                raise Mt5SourceError(f"MT5 symbol_info failed: {api.last_error()!r}")
+            point_size = self._positive_decimal(symbol_info, "point")
+            raw_rates = api.copy_rates_range(broker_symbol, timeframe_value, start, end)
             if raw_rates is None:
                 raise Mt5SourceError(f"MT5 copy_rates_range failed: {api.last_error()!r}")
-            bars = tuple(self._parse_rate(rate) for rate in raw_rates)
+            bars = tuple(self._parse_rate(rate, point_size=point_size) for rate in raw_rates)
             return tuple(sorted(bars, key=lambda bar: bar.bar_open_time_utc))
         finally:
             api.shutdown()
@@ -137,9 +142,7 @@ class MetaTrader5RatesSource:
         original_error = api.last_error()
         symbols_get = getattr(api, "symbols_get", None)
         if symbols_get is None:
-            raise Mt5SourceError(
-                f"MT5 could not select symbol {symbol!r}: {original_error!r}"
-            )
+            raise Mt5SourceError(f"MT5 could not select symbol {symbol!r}: {original_error!r}")
         candidates = symbols_get(f"{symbol}*")
         matches: list[str] = []
         for candidate in candidates or ():
@@ -154,17 +157,13 @@ class MetaTrader5RatesSource:
             if api.symbol_select(broker_symbol, True):
                 return broker_symbol
             raise Mt5SourceError(
-                f"MT5 could not select broker symbol {broker_symbol!r}: "
-                f"{api.last_error()!r}"
+                f"MT5 could not select broker symbol {broker_symbol!r}: {api.last_error()!r}"
             )
         if len(matches) > 1:
             raise Mt5SourceError(
-                f"MT5 symbol {symbol!r} is ambiguous; matching symbols: "
-                f"{', '.join(matches)}"
+                f"MT5 symbol {symbol!r} is ambiguous; matching symbols: {', '.join(matches)}"
             )
-        raise Mt5SourceError(
-            f"MT5 could not select symbol {symbol!r}: {original_error!r}"
-        )
+        raise Mt5SourceError(f"MT5 could not select symbol {symbol!r}: {original_error!r}")
 
     def _load_api(self) -> MetaTrader5Api:
         if self._api is None:
@@ -184,7 +183,7 @@ class MetaTrader5RatesSource:
         return value.astimezone(UTC)
 
     @classmethod
-    def _parse_rate(cls, rate: object) -> Mt5Bar:
+    def _parse_rate(cls, rate: object, *, point_size: Decimal) -> Mt5Bar:
         try:
             epoch_seconds = int(str(cls._field(rate, "time")))
             open_time = datetime.fromtimestamp(epoch_seconds, UTC)
@@ -197,6 +196,7 @@ class MetaTrader5RatesSource:
                 tick_volume=cls._integer(rate, "tick_volume"),
                 real_volume=cls._integer(rate, "real_volume"),
                 spread_points=cls._integer(rate, "spread"),
+                point_size=point_size,
             )
         except (KeyError, OverflowError, OSError, TypeError, ValueError) as exc:
             raise Mt5SourceError("MT5 returned a malformed rate record") from exc
@@ -222,6 +222,13 @@ class MetaTrader5RatesSource:
         if not value.is_finite():
             raise Mt5SourceError(f"MT5 returned a non-finite {name} price")
         return value
+
+    @classmethod
+    def _positive_decimal(cls, value: object, name: str) -> Decimal:
+        result = cls._decimal(value, name)
+        if result <= 0:
+            raise Mt5SourceError(f"MT5 returned an invalid {name} value")
+        return result
 
     @classmethod
     def _integer(cls, rate: object, name: str) -> int:
