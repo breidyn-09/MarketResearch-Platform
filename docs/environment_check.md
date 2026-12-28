@@ -1,7 +1,5 @@
 # T00: verificación del entorno
 
-Fecha de comprobación: 2026-12-17
-Directorio inspeccionado: `C:\Users\Lenovo\Documents\Codex\2026-12-17\hol`
 
 ## Resultado
 
