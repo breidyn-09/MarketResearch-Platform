@@ -1,8 +1,5 @@
 # MarketResearch
-
-I started MarketResearch as a trading bot. After working on an early prototype, I became more interested in a different question: why can a market signal look convincing and still fail? The current repository is my attempt to study that question around EUR/USD.
-
-A chart only tells part of the story. Interest rates, economic releases, news, and the way information arrives can all change how a move should be understood. MarketResearch brings those kinds of evidence into one research cycle so I can see where they agree, where they conflict, and what is still unknown.
+Interest rates, economic releases, news, and the way information arrives can all change how a move should be understood. MarketResearch brings those kinds of evidence into one research cycle so I can see where they agree, where they conflict, and what is still unknown.
 
 ## What the current project does
 
