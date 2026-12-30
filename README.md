@@ -26,33 +26,11 @@ The code in this repository runs the research cycle. It does not place trades. H
 
 The project was developed on Windows with Python 3.12, SQL Server, and the Microsoft ODBC Driver. MetaTrader 5 is needed for market-bar ingestion; a FRED API key is needed for FRED data. Copy `.env.example` to `.env` and set local connection details there. Keep credentials out of the repository.
 
-From PowerShell, install the project and check the available commands:
+From PowerShell, create a Python environment with `py -3.12 -m venv .venv`, activate it with `.\.venv\Scripts\Activate.ps1`, and install the project using `python -m pip install -e ".[dev,mt5]"`. Copy `.env.example` to `.env` with `Copy-Item .env.example .env`, add your local SQL Server settings, and check the available commands with `python -m marketresearch --help`.
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev,mt5]"
-Copy-Item .env.example .env
-python -m marketresearch --help
-```
+After SQL Server is configured, run these commands in order: `python -m marketresearch migrate`, `python -m marketresearch seed`, `python -m marketresearch ingest-europe`, `python -m marketresearch ingest-fred`, and `python -m marketresearch ingest-events`. FRED ingestion needs an API key in `.env`.
 
-After configuring SQL Server, the basic setup is:
-
-```powershell
-python -m marketresearch migrate
-python -m marketresearch seed
-python -m marketresearch ingest-europe
-python -m marketresearch ingest-fred
-python -m marketresearch ingest-events
-```
-
-Market bars can be imported from a connected MT5 terminal with a verified broker timezone in `.env`:
-
-```powershell
-$end = [DateTimeOffset]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ss'Z'")
-python -m marketresearch ingest-market --start '2026-12-01T00:00:00+00:00' --end $end
-python -m marketresearch run --asset EURUSD --as-of $end --mode LIVE
-```
+For market bars, open MT5 and set a verified broker timezone in `.env`. Then set an end time in PowerShell with `$end = [DateTimeOffset]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ss'Z'")`. For example, import from `2026-12-01T00:00:00+00:00` using `python -m marketresearch ingest-market --start '2026-12-01T00:00:00+00:00' --end $end`, then run the analysis with `python -m marketresearch run --asset EURUSD --as-of $end --mode LIVE`.
 
 A complete run depends on the database having usable data for the requested time. The integration checks also need a configured local SQL Server and are opt-in; synthetic unit tests do not establish that a live data source or database is working.
 
