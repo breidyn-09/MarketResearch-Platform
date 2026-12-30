@@ -262,7 +262,7 @@ CREATE TABLE dbo.AgentOutputEvidence (
   ReleaseId BIGINT NULL REFERENCES dbo.EconomicReleases(ReleaseId),
   EventId BIGINT NULL REFERENCES dbo.Events(EventId),
   UpstreamAgentOutputId BIGINT NULL REFERENCES dbo.AgentOutputs(AgentOutputId),
-  Role VARCHAR(30) NULL,
+  Role NVARCHAR(200) NULL,
   CONSTRAINT CK_Evidence_One CHECK (
     (CASE WHEN MarketDataId IS NULL THEN 0 ELSE 1 END +
      CASE WHEN ObservationId IS NULL THEN 0 ELSE 1 END +

@@ -81,6 +81,10 @@ class SyntheticMt5Api:
         self.selected_symbol = symbol
         return True
 
+    def symbol_info(self, symbol: str) -> SimpleNamespace:
+        assert symbol == self.selected_symbol
+        return SimpleNamespace(point=0.00001)
+
     def copy_rates_range(
         self,
         symbol: str,
@@ -132,6 +136,7 @@ def synthetic_bar(open_time: datetime) -> Mt5Bar:
         tick_volume=100,
         real_volume=0,
         spread_points=8,
+        point_size=Decimal("0.00001"),
     )
 
 
@@ -206,9 +211,15 @@ def test_synthetic_ingestion_skips_open_bars_and_duplicate_replays() -> None:
         broker_time_zone="Europe/Helsinki",
     )
     cutoff = open_time + timedelta(minutes=6)
+    progress: list[str] = []
 
     first = ingestor.ingest_range(
-        "EURUSD", SIMULATED_START, cutoff, as_of=cutoff, timeframes=("M5",)
+        "EURUSD",
+        SIMULATED_START,
+        cutoff,
+        as_of=cutoff,
+        timeframes=("M5",),
+        progress=progress.append,
     )
     replay = ingestor.ingest_range(
         "EURUSD", SIMULATED_START, cutoff, as_of=cutoff, timeframes=("M5",)
@@ -223,6 +234,7 @@ def test_synthetic_ingestion_skips_open_bars_and_duplicate_replays() -> None:
     assert saved.broker_time_zone == "Europe/Helsinki"
     assert saved.broker_utc_offset_minutes == 120
     assert saved.is_closed_bar
+    assert any("M5: processed 2/2 bars" in message for message in progress)
 
 
 @pytest.mark.parametrize(
@@ -280,9 +292,7 @@ def test_synthetic_ingestor_requests_all_five_timeframes() -> None:
         broker_time_zone="UTC",
     )
 
-    result = ingestor.ingest_range(
-        "EURUSD", SIMULATED_START, SIMULATED_END, as_of=SIMULATED_END
-    )
+    result = ingestor.ingest_range("EURUSD", SIMULATED_START, SIMULATED_END, as_of=SIMULATED_END)
 
     assert provider.calls == ["M5", "M15", "H1", "H4", "D1"]
     assert len(result.timeframes) == 5

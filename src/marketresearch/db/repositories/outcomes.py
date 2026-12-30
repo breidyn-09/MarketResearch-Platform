@@ -49,7 +49,8 @@ class OutcomesRepository(Repository):
                   AND c.ContextTimeUtc <= ? AND r.AsOfUtc <= ?
                   AND (o.SignalId IS NULL OR
                        (s.RunId = c.RunId AND s.SignalTimeUtc <= o.EvaluationTimeUtc
-                        AND d.FrozenAtUtc <= s.SignalTimeUtc))
+                        AND ((r.Mode = 'BACKTEST' AND d.FrozenAtUtc <= r.StartedAtUtc)
+                             OR (r.Mode = 'LIVE' AND d.FrozenAtUtc <= s.SignalTimeUtc))))
                 ORDER BY o.EvaluationTimeUtc, o.OutcomeId""",
             context_id,
             cutoff,

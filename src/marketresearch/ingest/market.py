@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
@@ -111,6 +111,7 @@ class MarketIngestor:
         *,
         as_of: datetime,
         timeframes: Sequence[Timeframe] = MARKET_TIMEFRAMES,
+        progress: Callable[[str], None] | None = None,
     ) -> MarketIngestSummary:
         """Fetch the requested bar sets and persist only those closed by ``as_of``."""
         start = self._as_utc(start_utc, "start_utc")
@@ -125,11 +126,21 @@ class MarketIngestor:
         if not timeframes or len(timeframes) != len(set(timeframes)):
             raise ValueError("timeframes must be a nonempty sequence without duplicates")
 
-        results = tuple(
-            self._ingest_timeframe(symbol, timeframe, start, end, cutoff)
-            for timeframe in timeframes
-        )
-        return MarketIngestSummary(timeframes=results)
+        results: list[TimeframeIngestSummary] = []
+        for timeframe in timeframes:
+            if progress is not None:
+                progress(f"{timeframe}: requesting bars from MT5")
+            results.append(
+                self._ingest_timeframe(
+                    symbol,
+                    timeframe,
+                    start,
+                    end,
+                    cutoff,
+                    progress=progress,
+                )
+            )
+        return MarketIngestSummary(timeframes=tuple(results))
 
     def _ingest_timeframe(
         self,
@@ -138,19 +149,33 @@ class MarketIngestor:
         start: datetime,
         end: datetime,
         cutoff: datetime,
+        *,
+        progress: Callable[[str], None] | None = None,
     ) -> TimeframeIngestSummary:
         bars = self.source.rates_range(symbol, timeframe, start, end)
+        if progress is not None:
+            progress(f"{timeframe}: MT5 returned {len(bars)} bars; saving to SQL Server")
         inserted = 0
         duplicates = 0
         open_skipped = 0
         outside_range = 0
-        for bar in bars:
+
+        def report_progress(processed: int) -> None:
+            if progress is not None and (processed % 1_000 == 0 or processed == len(bars)):
+                progress(
+                    f"{timeframe}: processed {processed}/{len(bars)} bars "
+                    f"(inserted={inserted}, duplicates={duplicates})"
+                )
+
+        for processed, bar in enumerate(bars, start=1):
             if bar.bar_open_time_utc < start or bar.bar_open_time_utc > end:
                 outside_range += 1
+                report_progress(processed)
                 continue
             known_time = self._bar_close_time(bar.bar_open_time_utc, timeframe)
             if known_time > cutoff:
                 open_skipped += 1
+                report_progress(processed)
                 continue
             local_open = bar.bar_open_time_utc.astimezone(self._broker_zone)
             offset = local_open.utcoffset()
@@ -168,6 +193,7 @@ class MarketIngestor:
                 tick_volume=bar.tick_volume,
                 real_volume=bar.real_volume,
                 spread_points=bar.spread_points,
+                point_size=bar.point_size,
                 broker_time_zone=self._broker_zone.key,
                 broker_utc_offset_minutes=offset_minutes,
                 is_closed_bar=True,
@@ -178,6 +204,7 @@ class MarketIngestor:
                 duplicates += 1
             else:
                 inserted += 1
+            report_progress(processed)
         return TimeframeIngestSummary(
             timeframe=timeframe,
             bars_received=len(bars),
@@ -207,6 +234,7 @@ def ingest_market_database(
     end_utc: datetime,
     *,
     timeframes: Sequence[Timeframe] = MARKET_TIMEFRAMES,
+    progress: Callable[[str], None] | None = None,
 ) -> MarketIngestSummary:
     """Fetch and persist seeded EURUSD data using the terminal's current demo session."""
     if settings.mt5_broker_time_zone is None:
@@ -238,5 +266,10 @@ def ingest_market_database(
             broker_time_zone=settings.mt5_broker_time_zone,
         )
         return ingestor.ingest_range(
-            "EURUSD", start_utc, end_utc, as_of=datetime.now(UTC), timeframes=timeframes
+            "EURUSD",
+            start_utc,
+            end_utc,
+            as_of=datetime.now(UTC),
+            timeframes=timeframes,
+            progress=progress,
         )

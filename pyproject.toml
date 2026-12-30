@@ -34,7 +34,7 @@ marketresearch = ["config/*.yaml"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
-markers = ["integration: uses a real local SQL Server"]
+markers = ["integration: uses external APIs or a real local SQL Server"]
 
 [tool.ruff]
 line-length = 100

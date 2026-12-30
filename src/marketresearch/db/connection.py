@@ -120,7 +120,7 @@ def transaction(
     )
     try:
         yield connection
-    except Exception:
+    except BaseException:
         try:
             connection.rollback()
         finally:

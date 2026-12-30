@@ -40,3 +40,26 @@ def test_cli_rejects_naive_ingestion_timestamp() -> None:
 
     with pytest.raises(argparse.ArgumentTypeError, match="include a timezone"):
         _parse_aware_datetime("2025-01-02T12:00:00")
+
+
+def test_cli_parses_cutoff_for_database_analysis_run() -> None:
+    args = build_parser().parse_args(
+        [
+            "run",
+            "--asset",
+            "EURUSD",
+            "--as-of",
+            "2026-12-18T12:00:00Z",
+        ]
+    )
+
+    assert args.asset == "EURUSD"
+    assert args.as_of.isoformat() == "2026-12-18T12:00:00+00:00"
+    assert args.mode == "BACKTEST"
+
+
+def test_cli_requires_timezone_for_analysis_run() -> None:
+    import argparse
+
+    with pytest.raises(argparse.ArgumentTypeError, match="include a timezone"):
+        _parse_aware_datetime("2026-12-18T12:00:00")

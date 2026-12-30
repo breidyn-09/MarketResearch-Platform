@@ -51,6 +51,7 @@ class MarketBarInput(ContractModel):
     tick_volume: NonNegativeInt | None = None
     real_volume: NonNegativeInt | None = None
     spread_points: NonNegativeInt | None = None
+    point_size: PositiveDecimal | None = None
     broker_time_zone: Text | None = None
     broker_utc_offset_minutes: Annotated[int, Field(ge=-840, le=840)] | None = None
     is_closed_bar: bool = True
@@ -95,6 +96,10 @@ class EconomicSeriesInput(ContractModel):
     frequency: str | None = None
 
 
+class EconomicSeries(EconomicSeriesInput):
+    series_id: PositiveId
+
+
 class EconomicObservationInput(ContractModel):
     series_id: PositiveId
     reference_period: date
@@ -128,8 +133,8 @@ class EconomicReleaseInput(ContractModel):
 
     @model_validator(mode="after")
     def check_release_time(self) -> EconomicReleaseInput:
-        if self.known_time_utc < self.release_time_utc:
-            raise ValueError("a release cannot be known before it is published")
+        if self.actual_value is not None and self.known_time_utc < self.release_time_utc:
+            raise ValueError("a published actual cannot be known before release time")
         return self
 
 
@@ -176,6 +181,13 @@ class EventSourceInput(ContractModel):
     published_time_utc: UtcDatetime | None = None
     is_original_source: bool = False
     independence_group: str | None = None
+    origin_url: str | None = None
+    origin_method: Literal[
+        "UNRESOLVED",
+        "EXPLICIT_ORIGINAL_URL",
+        "EXPLICIT_CANONICAL_URL",
+        "OFFICIAL_FEED_ITEM",
+    ] = "UNRESOLVED"
     copy_of_event_source_id: PositiveId | None = None
     known_time_utc: UtcDatetime
 
@@ -183,11 +195,92 @@ class EventSourceInput(ContractModel):
     def check_publication_time(self) -> EventSourceInput:
         if self.published_time_utc is not None and self.published_time_utc > self.known_time_utc:
             raise ValueError("a source cannot be known before publication")
+        if self.origin_method != "UNRESOLVED" and self.origin_url is None:
+            raise ValueError("resolved source origin requires its literal URL")
         return self
 
 
 class EventSource(EventSourceInput):
     event_source_id: PositiveId
+
+
+class EventClaimInput(ContractModel):
+    """A verbatim claim excerpt tied to one publication and its availability times."""
+
+    event_source_id: PositiveId
+    claim_text: Text
+    claim_hash: Hash
+    extraction_status: Literal["EXTRACTED"] = "EXTRACTED"
+    attribution_role: Literal[
+        "PUBLISHER_REPORT", "EXPLICIT_SPEAKER", "EXPLICIT_SOURCE", "UNSPECIFIED"
+    ]
+    attributed_actor_text: str | None = None
+    attributed_actor_role: str | None = None
+    structured_subject: str | None = None
+    structured_period: str | None = None
+    structured_value: str | None = None
+    structured_actor: str | None = None
+    structured_action: str | None = None
+    structured_target: str | None = None
+    structured_place: str | None = None
+    quantity_text: str | None = None
+    unit_text: str | None = None
+    period_text: str | None = None
+    extraction_confidence: Score | None = Decimal("0.5000")
+    extraction_method: Literal["VERBATIM_HEADLINE", "VERBATIM_SUMMARY_SENTENCE"]
+    extractor_version: Text
+    published_time_utc: UtcDatetime | None = None
+    available_time_utc: UtcDatetime
+    observed_time_utc: UtcDatetime
+    extracted_time_utc: UtcDatetime
+    known_time_utc: UtcDatetime
+
+    @model_validator(mode="after")
+    def check_claim_times(self) -> EventClaimInput:
+        if self.published_time_utc is not None and self.published_time_utc > self.known_time_utc:
+            raise ValueError("a claim cannot be known before publication")
+        if self.known_time_utc < max(
+            self.available_time_utc, self.observed_time_utc, self.extracted_time_utc
+        ):
+            raise ValueError(
+                "a claim cannot be known before availability, observation, and extraction"
+            )
+        if (self.attributed_actor_text is None) != (self.attributed_actor_role is None):
+            raise ValueError("claim actor text and role must both be set or both be empty")
+        if (self.structured_subject is None) != (self.structured_period is None) or (
+            self.structured_subject is None
+        ) != (self.structured_value is None):
+            raise ValueError("structured claim subject, period, and value must be complete")
+        return self
+
+
+class EventClaim(EventClaimInput):
+    claim_id: PositiveId
+
+
+class EventClaimMetadata(EventClaim):
+    """Claim with its event and cutoff-visible source independence metadata."""
+
+    event_id: PositiveId
+    source_id: PositiveId
+    independence_group: str | None = None
+    source_name: Text
+    source_url: Text
+    original_source_url: str | None = None
+    origin_method: Literal[
+        "UNRESOLVED",
+        "EXPLICIT_ORIGINAL_URL",
+        "EXPLICIT_CANONICAL_URL",
+        "OFFICIAL_FEED_ITEM",
+    ] = "UNRESOLVED"
+    copy_of_event_source_id: PositiveId | None = None
+
+
+class EventSourceMetadata(EventSource):
+    source_type: Text
+    reliability_score: Score | None = None
+    is_primary: bool
+    source_metadata_known_time_utc: UtcDatetime
 
 
 class EntityInput(ContractModel):
@@ -199,6 +292,16 @@ class EntityInput(ContractModel):
 class EventEntityLink(ContractModel):
     event_id: PositiveId
     entity_id: PositiveId
+    role: Text
+    known_time_utc: UtcDatetime
+
+
+class EventEntityDetail(ContractModel):
+    event_id: PositiveId
+    entity_id: PositiveId
+    name: Text
+    entity_type: Literal["COUNTRY", "ORGANIZATION", "PERSON", "INSTITUTION", "OTHER"]
+    iso_code: str | None = None
     role: Text
     known_time_utc: UtcDatetime
 
@@ -256,8 +359,9 @@ class EvidenceLink(ContractModel):
     observation_id: PositiveId | None = None
     release_id: PositiveId | None = None
     event_id: PositiveId | None = None
+    claim_id: PositiveId | None = None
     upstream_agent_output_id: PositiveId | None = None
-    role: str | None = None
+    role: str | None = Field(default=None, max_length=200)
 
     @model_validator(mode="after")
     def check_one_reference(self) -> EvidenceLink:
@@ -266,6 +370,7 @@ class EvidenceLink(ContractModel):
             self.observation_id,
             self.release_id,
             self.event_id,
+            self.claim_id,
             self.upstream_agent_output_id,
         )
         if sum(value is not None for value in references) != 1:

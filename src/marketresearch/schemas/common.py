@@ -52,11 +52,16 @@ class EvidenceRef(ContractModel):
     """A reference with the time at which its underlying evidence became known."""
 
     kind: Literal[
-        "market_data", "economic_observation", "economic_release", "event", "agent_output"
+        "market_data",
+        "economic_observation",
+        "economic_release",
+        "event",
+        "claim",
+        "agent_output",
     ]
     id: PositiveId
     known_time_utc: UtcDatetime
-    role: Text | None = None
+    role: Annotated[Text, Field(max_length=200)] | None = None
 
     @property
     def identity(self) -> tuple[str, int]:
